@@ -3,7 +3,7 @@ import { renderOverview, renderFinance, renderEnergy, renderWatch } from './fina
 import { renderNews } from './news.js';
 import { renderWeather } from './weather.js';
 import { isIntraday, renderGuide, loadSettings, saveSettings } from './guide.js';
-import { DEFAULT_GUIDE_MODEL } from './openai.mjs';
+import { AI_PROVIDERS } from './ai-providers.mjs';
 import { esc, taipeiNow } from './util.js';
 import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
@@ -94,19 +94,48 @@ watchForm.onsubmit = e => {
 
 // 設定（AI 導讀金鑰）
 const dialog = $('settingsDialog');
+const settingsForm = $('settingsForm');
+const fields = settingsForm.elements;
+fields.provider.replaceChildren(...Object.entries(AI_PROVIDERS).map(([id, config]) => new Option(config.name, id)),
+  new Option('自訂（OpenAI 相容）', 'custom'));
+let settingsDraft;
+function showProviderSettings(provider) {
+  const config = AI_PROVIDERS[provider];
+  const profile = settingsDraft.profiles[provider] ?? {};
+  fields.provider.value = provider;
+  fields.endpoint.value = config?.endpoint ?? profile.endpoint ?? '';
+  fields.endpoint.readOnly = Boolean(config);
+  fields.endpoint.required = !config;
+  fields.endpoint.placeholder = config ? '' : 'https://…/v1/chat/completions';
+  fields.apiKey.value = profile.apiKey ?? '';
+  fields.apiKey.placeholder = config?.keyHint ?? '';
+  fields.model.value = profile.model || config?.model || '';
+  fields.model.required = !config;
+  fields.workspaceId.value = profile.workspaceId ?? '';
+  $('workspaceSetting').hidden = provider !== 'claude';
+}
+function saveDraftProfile() {
+  const provider = settingsDraft.provider;
+  settingsDraft.profiles[provider] = {
+    apiKey: fields.apiKey.value.trim(), model: fields.model.value.trim(),
+    ...(provider === 'custom' && { endpoint: fields.endpoint.value.trim() }),
+    ...(provider === 'claude' && { workspaceId: fields.workspaceId.value.trim() }),
+  };
+}
 $('settingsBtn').onclick = () => {
-  const s = loadSettings();
-  dialog.querySelector('[name=endpoint]').value = s.endpoint || '';
-  dialog.querySelector('[name=apiKey]').value = s.apiKey || '';
-  dialog.querySelector('[name=model]').value = s.model || DEFAULT_GUIDE_MODEL;
+  settingsDraft = loadSettings();
+  showProviderSettings(settingsDraft.provider);
   dialog.showModal();
 };
-$('settingsSave').onclick = () => {
-  saveSettings({
-    endpoint: dialog.querySelector('[name=endpoint]').value.trim(),
-    apiKey: dialog.querySelector('[name=apiKey]').value.trim(),
-    model: dialog.querySelector('[name=model]').value.trim(),
-  });
+fields.provider.onchange = () => {
+  saveDraftProfile();
+  settingsDraft.provider = fields.provider.value;
+  showProviderSettings(settingsDraft.provider);
+};
+settingsForm.onsubmit = event => {
+  if (event.submitter?.value === 'cancel') return;
+  saveDraftProfile();
+  saveSettings(settingsDraft);
   if (cache) renderGuide(cache, els);
 };
 

@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { DEFAULT_GUIDE_MODEL, OPENAI_CHAT_URL, guideRequest } from '../js/openai.mjs';
+import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from '../js/ai-providers.mjs';
 import { loadLocalEnv } from './local-env.mjs';
 
 loadLocalEnv();
@@ -8,8 +8,10 @@ loadLocalEnv();
 const root = new URL('../', import.meta.url);
 const port = Number(process.argv[2] ?? 5502);
 const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
-const key = process.env.OPENAI_API_KEY?.trim();
-const apiKey = key && key !== 'sk-proj-.....' ? key : '';
+const apiKeys = new Map(Object.entries(AI_PROVIDERS).flatMap(([id, config]) => {
+  const key = process.env[config.keyEnv]?.trim();
+  return key && key !== 'sk-proj-.....' ? [[id, key]] : [];
+}));
 const guidePath = '/api/guide';
 const mimeTypes = {
   html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript',
@@ -28,7 +30,6 @@ async function generateGuide(request, response) {
       request.headers['content-type']?.split(';')[0] !== 'application/json') {
     return json(response, 403, { error: '僅接受本機預覽的請求' });
   }
-  if (!apiKey) return json(response, 503, { error: '請設定本機 OPENAI_API_KEY' });
   const chunks = [];
   let bytes = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
@@ -45,28 +46,38 @@ async function generateGuide(request, response) {
   } catch {
     return json(response, 400, { error: '無法讀取導讀資料' });
   }
-  const model = input?.model || DEFAULT_GUIDE_MODEL;
+  const provider = input?.provider ?? DEFAULT_AI_PROVIDER;
+  if (typeof provider !== 'string' || !Object.hasOwn(AI_PROVIDERS, provider)) {
+    return json(response, 400, { error: '請選擇有官方端點的 AI 服務' });
+  }
+  const config = AI_PROVIDERS[provider];
+  const apiKey = apiKeys.get(provider);
+  if (!apiKey) return json(response, 503, { error: `請設定本機 ${config.keyEnv}` });
+  const model = input?.model || config.model;
   if (typeof input?.prompt !== 'string' || !input.prompt.trim() ||
       typeof model !== 'string' || !/^[a-zA-Z0-9_.:-]{1,150}$/.test(model)) {
     return json(response, 400, { error: '請提供有效的模型與導讀資料' });
   }
   const controller = new AbortController();
   response.once('close', () => controller.abort());
-  const upstream = await fetch(OPENAI_CHAT_URL, {
+  const { endpoint, headers, body } = guideRequest(provider, {
+    apiKey, model, prompt: input.prompt,
+    workspaceId: provider === 'claude' ? process.env.ANTHROPIC_WORKSPACE_ID?.trim() : undefined,
+  });
+  const upstream = await fetch(endpoint, {
     method: 'POST', redirect: 'error',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify(guideRequest(model, input.prompt)),
+    headers, body: JSON.stringify(body),
     signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45_000)]),
   });
   if (!upstream.ok) {
     await upstream.body?.cancel();
-    return json(response, upstream.status, { error: `OpenAI API 回應 ${upstream.status}` });
+    return json(response, upstream.status, { error: `${config.name} API 回應 ${upstream.status}` });
   }
-  const data = await upstream.json();
-  const choice = data.choices?.[0];
-  const text = choice?.message?.content;
-  if (typeof text !== 'string' || !text.trim()) return json(response, 502, { error: 'OpenAI API 未回傳導讀內容' });
-  json(response, 200, { text, finishReason: choice.finish_reason });
+  const result = guideResult(provider, await upstream.json());
+  if (result.finishReason !== 'length' && (typeof result.text !== 'string' || !result.text.trim())) {
+    return json(response, 502, { error: `${config.name} API 未回傳導讀內容` });
+  }
+  json(response, 200, result);
 }
 
 const server = createServer(async (request, response) => {
@@ -75,7 +86,9 @@ const server = createServer(async (request, response) => {
   if (!hosts.has(request.headers.host)) return json(response, 403, { error: '僅供本機預覽' });
   const path = request.url.split('?')[0];
   try {
-    if (path === guidePath && request.method === 'GET') return json(response, 200, { available: Boolean(apiKey) });
+    if (path === guidePath && request.method === 'GET') {
+      return json(response, 200, { available: apiKeys.has(DEFAULT_AI_PROVIDER), providers: [...apiKeys.keys()] });
+    }
     if (path === guidePath && request.method === 'POST') return await generateGuide(request, response);
     const file = path === '/' ? '/index.html' : path;
     // 靜態預覽僅提供已知網站資源，避免傳送 .env 或工作目錄中的其他檔案。
@@ -88,7 +101,7 @@ const server = createServer(async (request, response) => {
   } catch (error) {
     if (response.destroyed) return;
     if (error.code === 'ENOENT') return json(response, 404, { error: '找不到檔案' });
-    json(response, 502, { error: path === guidePath ? '無法使用 OpenAI API' : '無法讀取本機檔案' });
+    json(response, 502, { error: path === guidePath ? '無法連線到 AI 服務' : '無法讀取本機檔案' });
   }
 });
 server.listen(port, '127.0.0.1', () => console.log(`TaiwanGlance 本機預覽 http://127.0.0.1:${port}/`));

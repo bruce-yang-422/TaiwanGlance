@@ -98,10 +98,12 @@
 <dialog id="settingsDialog">
   <form method="dialog" id="settingsForm">
     <h2>設定</h2>
-    <p class="muted">AI 導讀可用本機測試伺服器的 .env 金鑰，也可在下方設定。手動輸入的金鑰儲存在此瀏覽器，並且只送往你指定的 API 端點。</p>
-    <label>API 端點（OpenAI 相容）<input name="endpoint" placeholder="https://api.openai.com/v1/chat/completions"></label>
-    <label>API key<input name="apiKey" type="password" autocomplete="off" placeholder="sk-…"></label>
+    <p class="muted">選擇導讀服務後會帶入官方端點與預設模型。手動金鑰會依服務分別儲存在此瀏覽器。本機預覽也可讀取 .env。</p>
+    <label>AI 服務<select name="provider"></select></label>
+    <label>API 端點<input name="endpoint" type="url" spellcheck="false" autocomplete="off"></label>
+    <label>API key<input name="apiKey" type="password" autocomplete="off"></label>
     <label>模型<input name="model" autocapitalize="none" spellcheck="false"></label>
+    <label id="workspaceSetting" hidden>Claude Workspace ID（選填）<input name="workspaceId" placeholder="wrkspc_…" autocapitalize="none" spellcheck="false"></label>
     <div class="dialog-actions">
       <button value="cancel" formnovalidate>取消</button>
       <button id="settingsSave" value="save">儲存</button>

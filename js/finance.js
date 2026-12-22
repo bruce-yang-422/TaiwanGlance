@@ -134,7 +134,10 @@ export function renderFinance(f, els) {
   // 法人與籌碼
   const inst = f.institutional;
   const otc = f.otcInstitutional;
-  const dateOf = market => String(market?.date ?? '').replaceAll('-', '');
+  const hasListed = Boolean(inst?.rows?.length);
+  const hasOtc = Boolean(otc?.rows?.length);
+  const listedDate = dateLabel(inst?.date);
+  const otcDate = dateLabel(otc?.date);
   const netOf = (market, match) => market?.rows?.find(row => match.test(row.name))?.net;
   const listedDealers = (inst?.rows || []).filter(row => /^自營商[（(]/.test(row.name));
   const listedDealerTotal = netOf(inst, /^自營商(?:合計)?$/) ??
@@ -145,23 +148,25 @@ export function renderFinance(f, els) {
     ['自營商', listedDealerTotal, netOf(otc, /^自營商合計$/)],
     ['合計', netOf(inst, /^合計$/), netOf(otc, /^三大法人合計/)],
   ];
-  const sameDate = Boolean(inst?.date && dateOf(inst) === dateOf(otc));
+  const sameDate = Boolean(hasListed && hasOtc && listedDate && listedDate === otcDate);
+  const columns = [hasListed && '上市', hasOtc && '上櫃', sameDate && '合計'].filter(Boolean);
   const formatNet = value => `<td class="${cls(value)}">${value == null ? '—' : signed(value / 1e8, 1)}</td>`;
   els.institutionsMeta.textContent = [
-    inst && otc ? '證交所・櫃買中心' : inst ? '證交所' : otc ? '櫃買中心' : '',
+    hasListed && hasOtc ? '證交所・櫃買中心' : hasListed ? '證交所' : hasOtc ? '櫃買中心' : '',
     formatUpdate(f.fetchedAt) && `更新 ${formatUpdate(f.fetchedAt)}`,
   ].filter(Boolean).join('・');
-  els.institutions.innerHTML = inst?.rows?.length || otc?.rows?.length ? `
-    <table class="market-table"><thead><tr><th scope="col">法人</th><th scope="col">上市</th><th scope="col">上櫃</th><th scope="col">合計</th></tr></thead>
+  els.institutions.innerHTML = columns.length ? `
+    <table class="market-table"><thead><tr><th scope="col">法人</th>${columns.map(column => `<th scope="col">${column}</th>`).join('')}</tr></thead>
       <tbody>${institutions.map(([label, listed, overTheCounter]) => `<tr><th scope="row">${label}</th>
-        ${formatNet(listed)}${formatNet(overTheCounter)}${formatNet(sameDate && listed != null && overTheCounter != null ? listed + overTheCounter : null)}</tr>`).join('')}</tbody>
+        ${hasListed ? formatNet(listed) : ''}${hasOtc ? formatNet(overTheCounter) : ''}${sameDate ? formatNet(listed != null && overTheCounter != null ? listed + overTheCounter : null) : ''}</tr>`).join('')}</tbody>
     </table>` : '<p class="muted">目前無三大法人買賣超資料</p>';
-  const dates = [inst?.date && `上市 ${dateLabel(inst.date)}`, otc?.date && `上櫃 ${dateLabel(otc.date)}`].filter(Boolean);
+  const dates = [hasListed && listedDate && `上市 ${listedDate}`, hasOtc && otcDate && `上櫃 ${otcDate}`].filter(Boolean);
   if (dates.length) {
-    els.institutions.insertAdjacentHTML('beforeend', `<p class="muted institution-dates">${dates.join('・')}${inst && otc && !sameDate ? '・交易日不同，合計留空' : ''}</p>`);
+    els.institutions.insertAdjacentHTML('beforeend', `<p class="muted institution-dates">${dates.join('・')}${hasListed && hasOtc && !sameDate ? '・交易日不同，分列上市與上櫃' : ''}</p>`);
   }
-  if (!inst?.rows?.length) {
-    els.institutions.insertAdjacentHTML('beforeend', '<p class="muted"><a href="https://www.twse.com.tw/zh/trading/foreign/bfi82u.html">上市三大法人買賣金額原表</a></p>');
+  if (!hasListed) {
+    const note = f.refreshRepository ? '公開版顯示上櫃開放資料。' : '目前缺少上市法人資料。';
+    els.institutions.insertAdjacentHTML('beforeend', `<p class="muted institution-dates">${note}<a href="https://www.twse.com.tw/zh/trading/foreign/bfi82u.html">查詢證交所上市原表</a></p>`);
   }
   if (marginBalance != null) {
     const changeText = marginChange != null ? `<b class="${cls(marginChange)}">${direction(marginChange)}${signed(marginChange, marginAmount ? 1 : 0)} ${marginUnit}</b>` : '';

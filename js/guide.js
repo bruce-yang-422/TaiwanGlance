@@ -2,10 +2,20 @@
 // 手動金鑰從瀏覽器設定讀取，本機 .env 金鑰則由 Node 預覽伺服器使用。
 import { cls, esc, fmt, signed, taipeiNow } from './util.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
-import { DEFAULT_GUIDE_MODEL, OPENAI_CHAT_URL, guideRequest } from './openai.mjs';
+import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from './ai-providers.mjs';
 
 export const loadSettings = () => {
-  try { return JSON.parse(localStorage.getItem('tg-settings')) || {}; } catch { return {}; }
+  try {
+    const saved = JSON.parse(localStorage.getItem('tg-settings'));
+    if (saved?.profiles && (Object.hasOwn(AI_PROVIDERS, saved.provider) || saved.provider === 'custom')) return saved;
+    if (saved) {
+      const endpoint = saved.endpoint?.trim().replace(/\/$/, '');
+      const match = Object.entries(AI_PROVIDERS).find(([, config]) => config.endpoint === endpoint);
+      const provider = endpoint ? match?.[0] ?? 'custom' : DEFAULT_AI_PROVIDER;
+      return { provider, profiles: { [provider]: { ...saved, endpoint } } };
+    }
+  } catch { /* 瀏覽器設定讀取失敗時使用預設供應商。 */ }
+  return { provider: DEFAULT_AI_PROVIDER, profiles: {} };
 };
 export const saveSettings = s => localStorage.setItem('tg-settings', JSON.stringify(s));
 
@@ -75,12 +85,14 @@ export async function renderGuide(data, els) {
     ${night.date ? `<span class="muted">・${esc(night.date.replace(/^(\d{4})-?(\d{2})-?(\d{2})$/, '$1/$2/$3'))}</span>` : ''}</p>` : '';
   const fuel = data.energy?.cpc?.find(item => item.name === '95無鉛汽油');
   els.guideReminder.innerHTML = Number.isFinite(fuel?.price) ? `<p class="guide-alert"><strong>提醒</strong> 中油 95 無鉛汽油每公升 ${fmt(fuel.price)} 元${fuel.effective ? `（${esc(fuel.effective)} 生效）` : ''}。</p>` : '';
-  const { endpoint, apiKey, model: selectedModel } = loadSettings();
-  const model = selectedModel || DEFAULT_GUIDE_MODEL;
+  const { provider, profiles } = loadSettings();
+  const config = AI_PROVIDERS[provider];
+  const { endpoint, apiKey, model: selectedModel, workspaceId } = profiles[provider] ?? {};
+  const model = selectedModel || config?.model || AI_PROVIDERS.openai.model;
   let local = false;
-  if (!apiKey && !endpoint && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+  if (!apiKey && config && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
     local = await fetch('api/guide', { cache: 'no-store', signal })
-      .then(async response => response.ok && (await response.json()).available === true)
+      .then(async response => response.ok && (await response.json()).providers?.includes(provider))
       .catch(() => false);
   }
   if (signal.aborted) return;
@@ -119,22 +131,22 @@ export async function renderGuide(data, els) {
     `標題用 <h3>標題</h3>，直接輸出正文，不使用程式碼區塊。` +
     `只依提供的市場、能源與新聞資料撰寫。不要把收盤漲跌家數當成盤中資料。不給投資建議、不預測漲跌。各來源的數據日期與盤中快照時間分開，勿合計不同交易日的法人金額。資料：${summary}`;
   try {
-    const url = local ? 'api/guide' : endpoint || OPENAI_CHAT_URL;
-    const headers = { 'Content-Type': 'application/json' };
-    if (!local) headers.Authorization = `Bearer ${apiKey}`;
     const generate = async input => {
+      const request = local
+        ? { endpoint: 'api/guide', headers: { 'Content-Type': 'application/json' }, body: { provider, model, prompt: input } }
+        : guideRequest(provider, { apiKey, endpoint, model, prompt: input, workspaceId, browser: true });
       const options = {
-        method: 'POST', headers,
-        body: JSON.stringify(local ? { model, prompt: input } : guideRequest(model, input, url)), signal,
+        method: 'POST', headers: request.headers, redirect: 'error',
+        body: JSON.stringify(request.body), signal,
       };
-      let r = await fetch(url, options);
+      let r = await fetch(request.endpoint, options);
       if ([502, 503, 504].includes(r.status)) {
         await r.body?.cancel();
-        r = await fetch(url, options);
+        r = await fetch(request.endpoint, options);
       }
       if (!r.ok) throw new Error(`API 回應 ${r.status}`);
       const j = await r.json();
-      return local ? j : { text: j.choices?.[0]?.message?.content, finishReason: j.choices?.[0]?.finish_reason };
+      return local ? j : guideResult(provider, j);
     };
     let result = await generate(prompt);
     if (result.finishReason === 'length') result = await generate(`${prompt}\n請將每段縮短為一句話，完整輸出後結束。`);
@@ -164,7 +176,10 @@ export async function renderGuide(data, els) {
     styleHighlights(els.guideBody);
   } catch (e) {
     if (controller.signal.aborted) return;
-    els.guideBody.innerHTML = `<p class="muted">導讀產生失敗：${esc(e.message)}。${local ? '請確認本機 .env 的金鑰與模型權限。' : '請確認設定中的端點、金鑰與模型。'}</p>`;
+    const hint = local ? '請確認本機 .env 的金鑰與模型權限。' :
+      provider === 'claude' && e.message === 'API 回應 401' ? '請確認 Claude 金鑰、Workspace ID 及瀏覽器存取權限。若組織限制瀏覽器存取，可用本機 .env。' :
+        '請確認設定中的端點、金鑰與模型。';
+    els.guideBody.innerHTML = `<p class="muted">導讀產生失敗：${esc(e.message)}。${hint}</p>`;
   } finally {
     if (pendingGuide === controller) pendingGuide = null;
   }

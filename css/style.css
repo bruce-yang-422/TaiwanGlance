@@ -359,6 +359,7 @@ input, select {
 dialog { max-width: 440px; width: calc(100% - 32px); border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--text); }
 dialog::backdrop { background: #0009; }
 dialog label { display: grid; gap: 4px; margin: 10px 0; }
+dialog label[hidden] { display: none; }
 .dialog-actions { justify-content: flex-end; margin-top: 14px; }
 footer { padding-block: 12px 24px; }
 svg { display: block; height: auto; }
