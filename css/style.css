@@ -88,6 +88,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .hero { grid-template-columns: minmax(0, 1fr) 252px; }
 .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #weather { align-self: stretch; }
+.traffic-cameras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.traffic-camera { min-width: 0; }
+.camera-screen { position: relative; overflow: hidden; aspect-ratio: 16 / 9; background: #0d1013; border: 1px solid var(--border); border-radius: 9px; }
+.camera-screen video { display: block; width: 100%; height: 100%; }
+.camera-overlay { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; padding: 12px; text-align: center; }
+.camera-overlay[hidden], .camera-overlay p:empty { display: none; }
+.camera-overlay p { margin: 0 0 7px; color: #b1bdcb; }
+.camera-source { display: inline-block; margin-top: 6px; }
 
 .card {
   min-width: 0;
@@ -370,6 +378,7 @@ svg text { font-size: 10px; fill: var(--muted); }
 }
 
 @media (max-width: 590px) {
+  .traffic-cameras { grid-template-columns: 1fr; }
   main, .topbar, .tabs, footer { width: calc(100% - 24px); }
   .hero, .guide-sections { grid-template-columns: 1fr; }
   .watch-groups { grid-template-columns: 1fr; gap: 12px; }

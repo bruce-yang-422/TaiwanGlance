@@ -93,6 +93,28 @@
     </div>
   </section>
   </div>
+
+  <section class="card" id="traffic" aria-labelledby="trafficTitle">
+    <div class="card-head"><h2 id="trafficTitle">路況即時影像</h2><a class="muted" href="https://atis.ntpc.gov.tw/" target="_blank" rel="noopener">新北市政府交通局</a></div>
+    <div class="traffic-cameras">
+      <article class="traffic-camera" aria-labelledby="camera-taishan">
+        <h3 id="camera-taishan">泰山區 中山路、貴子路</h3>
+        <div class="camera-screen">
+          <video aria-labelledby="camera-taishan" muted playsinline preload="none" data-stream="https://cctvatis2.ntpc.gov.tw/hls/C000106/live.m3u8"></video>
+          <div class="camera-overlay"><p class="muted" role="status"></p><button type="button" hidden>播放即時影像</button></div>
+        </div>
+        <a class="camera-source muted" href="https://atis.ntpc.gov.tw/ATIS/ShowFrame4CCTV/C000106" target="_blank" rel="noopener" aria-label="在新北市交通局網站開啟泰山區中山路、貴子路影像">開啟來源畫面</a>
+      </article>
+      <article class="traffic-camera" aria-labelledby="camera-wugu">
+        <h3 id="camera-wugu">五股區 成泰路、新五路</h3>
+        <div class="camera-screen">
+          <video aria-labelledby="camera-wugu" muted playsinline preload="none" data-stream="https://cctvatis4.ntpc.gov.tw/hls/C000285/live.m3u8"></video>
+          <div class="camera-overlay"><p class="muted" role="status"></p><button type="button" hidden>播放即時影像</button></div>
+        </div>
+        <a class="camera-source muted" href="https://atis.ntpc.gov.tw/ATIS/ShowFrame4CCTV/C000285" target="_blank" rel="noopener" aria-label="在新北市交通局網站開啟五股區成泰路、新五路影像">開啟來源畫面</a>
+      </article>
+    </div>
+  </section>
 </main>
 
 <dialog id="settingsDialog">
@@ -113,5 +135,6 @@
 
 <footer class="muted">資料來源 <a href="https://openapi.twse.com.tw/">證交所</a>、<a href="https://www.tpex.org.tw/openapi/">櫃買中心</a>、<a href="https://openapi.taifex.com.tw/">期交所</a>、<a href="https://data.gov.tw/dataset/6029">能源署</a>、<a href="https://www.cpc.com.tw/">中油</a>、<a href="https://www.taipower.com.tw/">台電</a>。數字僅供參考，不構成投資建議。</footer>
 <script type="module" src="js/app.js"></script>
+<script type="module" src="js/cameras.js"></script>
 </body>
 </html>
