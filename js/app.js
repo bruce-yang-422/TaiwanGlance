@@ -1,47 +1,65 @@
 import { renderCalendar } from './calendar.js';
-import { renderFinance, renderEnergy, loadWatch, saveWatch } from './finance.js';
+import { renderOverview, renderFinance, renderEnergy, renderWatch, loadWatch, saveWatch } from './finance.js';
 import { renderNews } from './news.js';
 import { renderWeather } from './weather.js';
-import { renderGuide, loadSettings, saveSettings } from './guide.js';
+import { isIntraday, renderGuide, loadSettings, saveSettings } from './guide.js';
+import { taipeiNow } from './util.js';
 
 const $ = id => document.getElementById(id);
-const els = Object.fromEntries(['guideTitle','guideMeta','guideBody','marketRow','thermoMeta','thermometer',
-  'thermoVerdict','chipsMeta','chips','watchMeta','watchTech','watchLife','energyMeta','energyGuide',
+const els = Object.fromEntries(['guideTitle','guideMeta','guideBody','marketRow','institutionsMeta','institutions',
+  'thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchTech','watchLife','energyMeta','energyGuide',
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow',
   'hourlyChart','weekCards','aqiLine','updatedAt'].map(id => [id, $(id)]));
 
 async function loadJson(name) {
-  // 優先讀預抓的 data/*.json（GitHub Actions 每小時產生）；沒有就嘗試直抓（多數會被 CORS 擋，誠實顯示）
   const r = await fetch(`data/${name}.json`, { cache: 'no-cache' });
-  if (!r.ok) throw new Error(`data/${name}.json 不存在（${r.status}），請先執行 node scripts/fetch-data.mjs 或啟用 GitHub Actions`);
+  if (!r.ok) throw new Error(`無法讀取 data/${name}.json（${r.status}）`);
   return r.json();
 }
 
 let cache = null;
+let lastRead = 0;
+let refreshing = false;
+const refreshButton = $('refreshBtn');
+const dataWorkflow = $('dataWorkflow');
+let returningFromWorkflow = false;
+dataWorkflow.onclick = () => { returningFromWorkflow = true; };
 async function refresh(force = false) {
-  const last = +localStorage.getItem('tg-last-fetch') || 0;
-  if (!force && cache && Date.now() - last < 30 * 60 * 1000) return; // 開啟時資料逾 30 分鐘才更新
+  if (refreshing || (!force && Date.now() - lastRead < 30 * 60 * 1000)) return;
+  refreshing = true;
+  refreshButton.disabled = true;
+  refreshButton.textContent = '讀取中…';
   try {
     const [finance, news, energy, weather] = await Promise.all(
       ['finance', 'news', 'energy', 'weather'].map(loadJson));
+    const guideChanged = !cache || cache.finance.fetchedAt !== finance.fetchedAt || cache.news.fetchedAt !== news.fetchedAt;
     cache = { finance, news, energy, weather };
-    localStorage.setItem('tg-last-fetch', Date.now());
+    if (/^[\w.-]+\/[\w.-]+$/.test(finance.refreshRepository ?? '')) {
+      dataWorkflow.href = `https://github.com/${finance.refreshRepository}/actions/workflows/update-data.yml`;
+      dataWorkflow.hidden = false;
+    } else {
+      dataWorkflow.removeAttribute('href');
+      dataWorkflow.hidden = true;
+    }
+    renderOverview(cache, els);
     els.updatedAt.textContent = `資料抓取 ${new Date(finance.fetchedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`;
     renderFinance(finance, els);
     renderEnergy(energy, els);
     renderNews(news, els);
     renderWeather(weather, els);
-    renderGuide(cache, els);
+    if (guideChanged) renderGuide(cache, els);
+    lastRead = Date.now();
   } catch (e) {
-    els.guideBody.innerHTML = `<p class="muted">${e.message}</p>`;
+    els.updatedAt.textContent = '資料更新失敗';
+    if (!lastRead) els.guideBody.textContent = `${e.message}。本機預覽請先執行 node scripts/fetch-data.mjs。`;
+  } finally {
+    refreshing = false;
+    refreshButton.disabled = false;
+    refreshButton.textContent = '讀取最新';
   }
 }
 
-document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === `tab-${b.dataset.tab}`));
-});
-$('refreshBtn').onclick = () => refresh(true);
+refreshButton.onclick = () => refresh(true);
 
 // 關注清單增刪（存 localStorage）
 document.addEventListener('click', e => {
@@ -49,16 +67,17 @@ document.addEventListener('click', e => {
   if (!code) return;
   const w = loadWatch();
   w.tech = w.tech.filter(c => c !== code); w.life = w.life.filter(c => c !== code);
-  saveWatch(w); if (cache) renderFinance(cache.finance, els);
+  saveWatch(w); if (cache) renderWatch(cache.finance, els);
 });
 $('watchAdd').onsubmit = e => {
   e.preventDefault();
-  const code = e.target.code.value.trim(), group = e.target.group.value;
-  if (!code) return;
+  const { code: codeField, group: groupField } = e.currentTarget.elements;
+  const code = codeField.value.trim().toUpperCase(), group = groupField.value;
+  if (!/^[0-9A-Z]{1,6}$/.test(code)) return;
   const w = loadWatch();
   if (!w.tech.includes(code) && !w.life.includes(code)) w[group].push(code);
-  saveWatch(w); e.target.reset();
-  if (cache) renderFinance(cache.finance, els);
+  saveWatch(w); e.currentTarget.reset();
+  if (cache) renderWatch(cache.finance, els);
 };
 
 // 設定（AI 導讀金鑰）
@@ -79,7 +98,31 @@ $('settingsSave').onclick = () => {
   if (cache) renderGuide(cache, els);
 };
 
-renderCalendar($('calendarCard'));
+const weekday = '日一二三四五六';
+const clock = $('taipeiClock');
+let calendarDay = '';
+let intraday = isIntraday();
+function updateClock() {
+  const n = taipeiNow();
+  const day = `${n.getMonth() + 1}/${n.getDate()}`;
+  clock.textContent = `${day}（週${weekday[n.getDay()]}） ${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}（台北）`;
+  if (calendarDay !== day) {
+    calendarDay = day;
+    renderCalendar($('calendarCard'));
+  }
+  const nextMode = isIntraday(n);
+  if (cache && nextMode !== intraday) renderGuide(cache, els);
+  intraday = nextMode;
+}
+updateClock();
 refresh();
+setInterval(updateClock, 60_000);
 setInterval(() => refresh(), 60 * 60 * 1000); // 每小時更新，不做高頻輪詢
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    updateClock();
+    refresh(returningFromWorkflow);
+    returningFromWorkflow = false;
+  }
+});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

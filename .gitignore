@@ -1,5 +1,6 @@
 # 依賴與建置
 node_modules/
+/.venv/
 dist/
 build/
 .cache/
@@ -11,9 +12,12 @@ build/
 *.pem
 *.key
 
-# 資料快取（由 scripts/fetch-data.mjs / GitHub Actions 產生，不進版控）
-data/*.json
-!data/.gitkeep
+# scripts/fetch-data.mjs 產生的資料
+/data/finance.json
+/data/news.json
+/data/energy.json
+/data/weather.json
+!/data/.gitkeep
 
 # 作業系統雜檔
 .DS_Store

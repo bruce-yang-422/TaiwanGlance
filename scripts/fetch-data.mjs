@@ -5,31 +5,60 @@
 import { writeFile, mkdir } from 'node:fs/promises';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (TaiwanGlance data fetcher)' };
+const forPages = process.argv.includes('--pages');
+const repository = process.env.GITHUB_REPOSITORY;
 const now = new Date();
 const taipei = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
 const ymd = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 
 async function get(url, type = 'json') {
-  const r = await fetch(url, { headers: UA });
+  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   return type === 'json' ? r.json() : r.text();
 }
 const num = v => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
 const rocToDate = s => { // 1151221 -> 2026-12-21
-  s = String(s); if (s.length !== 7) return s;
+  s = String(s).replaceAll('/', ''); if (!/^\d{7}$/.test(s)) return s;
   return `${+s.slice(0, 3) + 1911}-${s.slice(3, 5)}-${s.slice(5)}`;
 };
+const isoDate = date => `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}`;
+const dayMs = 24 * 60 * 60 * 1000;
+function last30Days(rows, dateOf) {
+  const days = rows.map(row => ({ row, time: Date.parse(dateOf(row)) }))
+    .filter(entry => Number.isFinite(entry.time))
+    .sort((a, b) => a.time - b.time);
+  const cutoff = days.at(-1)?.time - 29 * dayMs;
+  return days.filter(entry => entry.time >= cutoff).map(entry => entry.row);
+}
 
 const WATCHLIST = ['2330','2454','2317','2308','3711','2382','2881','2412','0050',
   '1216','2912','5903','2727','2603','2610','1301','2002'];
 
 async function finance() {
   const out = { fetchedAt: now.toISOString(), errors: [] };
+  if (forPages && /^[\w.-]+\/[\w.-]+$/.test(repository ?? '')) out.refreshRepository = repository;
   const step = async (name, fn) => { try { out[name] = await fn(); } catch (e) { out.errors.push(`${name}: ${e.message}`); } };
 
   await step('taiexHistory', async () => { // 近月加權指數與成交值（量能比用）
     const rows = await get('https://openapi.twse.com.tw/v1/exchangeReport/FMTQIK');
-    return rows.map(r => ({ date: rocToDate(r.Date), close: num(r.TAIEX), change: num(r.Change), value: num(r.TradeValue) }));
+    const history = new Map(rows.map(r => {
+      const date = rocToDate(r.Date);
+      return [date, { date, close: num(r.TAIEX), change: num(r.Change), value: num(r.TradeValue) }];
+    }));
+    const latest = [...history.keys()].sort().at(-1);
+    if (!latest) throw new Error('查無加權指數資料');
+    const [year, month] = latest.split('-').map(Number);
+    for (let offset = 1; offset <= 2 && [...history.values()].filter(r => r.value > 0).length < 21; offset++) {
+      const previous = new Date(year, month - 1 - offset, 1);
+      try {
+        const report = await get(`https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=${ymd(previous)}&response=json`);
+        for (const [rawDate, , value, , close, change] of report.data || []) {
+          const date = rocToDate(rawDate);
+          if (!history.has(date)) history.set(date, { date, close: num(close), change: num(change), value: num(value) });
+        }
+      } catch (e) { out.errors.push(`taiexHistory (${ymd(previous)}): ${e.message}`); }
+    }
+    return [...history.values()].sort((a, b) => a.date.localeCompare(b.date));
   });
   await step('tpexHistory', async () => {
     const rows = await get('https://www.tpex.org.tw/openapi/v1/tpex_index');
@@ -42,29 +71,49 @@ async function finance() {
     const watch = {};
     for (const r of rows) {
       const ch = num(r.Change), close = num(r.ClosingPrice);
-      if (ch == null || !close) continue;
+      if (!close) continue;
+      watch[r.Code] = { name: r.Name, close, change: ch, volume: num(r.TradeVolume) };
+      if (ch == null || !/^[1-9]\d{3}$/.test(r.Code)) continue;
       if (ch > 0) up++; else if (ch < 0) down++; else flat++;
       const prev = close - ch, pct = prev ? ch / prev * 100 : 0;
       if (pct >= 9.5) limitUp++; if (pct <= -9.5) limitDown++;
-      if (WATCHLIST.includes(r.Code)) watch[r.Code] = { name: r.Name, close, change: ch, volume: num(r.TradeVolume) };
     }
     return { date, breadth: { up, down, flat, limitUp, limitDown }, watch };
   });
-  await step('otcWatch', async () => { // 上櫃關注股（如全家 5903）
+  if (out.stocks?.date) await step('stockBreadth', async () => {
+    const date = out.stocks.date.replaceAll('-', '');
+    const report = await get(`https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=${date}&type=MS&response=json`);
+    const table = report.tables?.find(item => item.title === '漲跌證券數合計');
+    const column = table?.fields?.indexOf('股票') ?? -1;
+    const count = label => table?.data?.find(row => row[0].startsWith(label))?.[column];
+    const [up, limitUp] = (count('上漲') ?? '').split('(').map(num);
+    const [down, limitDown] = (count('下跌') ?? '').split('(').map(num);
+    const flat = num(count('持平'));
+    if (![up, down, flat, limitUp, limitDown].every(Number.isFinite)) throw new Error('查無股票漲跌家數');
+    return { up, down, flat, limitUp, limitDown };
+  });
+  await step('otcWatch', async () => { // 上櫃全市場收盤
     const rows = await get('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes');
     const watch = {};
-    for (const r of rows) if (WATCHLIST.includes(r.SecuritiesCompanyCode))
-      watch[r.SecuritiesCompanyCode] = { name: r.CompanyName, close: num(r.Close), change: num(r.Change), volume: num(r.TradingShares) };
+    for (const r of rows) {
+      const close = num(r.Close);
+      if (close) watch[r.SecuritiesCompanyCode] = { name: r.CompanyName, date: rocToDate(r.Date), close, change: num(r.Change), volume: num(r.TradingShares) };
+    }
     return watch;
   });
-  await step('institutional', async () => { // 三大法人買賣金額（往前找最近有資料的交易日）
+  if (!forPages) await step('institutional', async () => { // 三大法人買賣金額（往前找最近有資料的交易日）
     for (let i = 0; i < 7; i++) {
       const d = new Date(taipei); d.setDate(d.getDate() - i);
       const j = await get(`https://www.twse.com.tw/rwd/zh/fund/BFI82U?dayDate=${ymd(d)}&type=day&response=json`);
       if (j.stat === 'OK' && j.data?.length)
-        return { date: j.date, rows: j.data.map(r => ({ name: r[0], buy: num(r[1]), sell: num(r[2]), net: num(r[3]) })) };
+        return { date: isoDate(j.date), rows: j.data.map(r => ({ name: r[0], buy: num(r[1]), sell: num(r[2]), net: num(r[3]) })) };
     }
     throw new Error('近 7 日無法人資料');
+  });
+  await step('otcInstitutional', async () => {
+    const rows = await get('https://www.tpex.org.tw/openapi/v1/tpex_3insti_summary');
+    if (!rows.length) throw new Error('查無上櫃三大法人資料');
+    return { date: rocToDate(rows[0].Date), rows: rows.map(row => ({ name: row.Investor.trim(), net: num(row.Net) })) };
   });
   await step('margin', async () => { // 融資融券餘額合計（上市）
     const rows = await get('https://openapi.twse.com.tw/v1/exchangeReport/MI_MARGN');
@@ -75,13 +124,18 @@ async function finance() {
     }
     return { marginLots: mToday, marginChange: mToday - mPrev, shortLots: sToday, shortChange: sToday - sPrev };
   });
-  await step('futures', async () => { // 台指期日/夜盤（近月）
+  await step('futures', async () => { // 台指期、電子期、金融期日夜盤（近月）
     const rows = await get('https://openapi.taifex.com.tw/v1/DailyMarketReportFut');
-    const tx = rows.filter(r => r.Contract === 'TX');
-    const pick = session => tx.filter(r => r.TradingSession === session)
-      .sort((a, b) => String(a['ContractMonth(Week)']).localeCompare(String(b['ContractMonth(Week)'])))[0];
-    const fmt = r => r && ({ date: r.Date, month: r['ContractMonth(Week)'], last: num(r.Last), change: num(r.Change), volume: num(r.Volume) });
-    return { day: fmt(pick('一般')), night: fmt(pick('盤後')) };
+    const contracts = Object.fromEntries(['TX', 'TE', 'TF'].map(code => {
+      const quotes = rows.filter(row => row.Contract === code && /^\d{6}$/.test(row['ContractMonth(Week)']));
+      const month = quotes.map(row => row['ContractMonth(Week)']).sort()[0];
+      const pick = session => {
+        const row = quotes.find(row => row.TradingSession === session && row['ContractMonth(Week)'] === month);
+        return row && { date: isoDate(row.Date), month, last: num(row.Last), change: num(row.Change), volume: num(row.Volume) };
+      };
+      return [code, { day: pick('一般'), night: pick('盤後') }];
+    }));
+    return { ...contracts.TX, contracts };
   });
   await step('foreignFutures', async () => { // 外資台股期貨未平倉淨口數
     const rows = await get('https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate');
@@ -95,12 +149,18 @@ async function finance() {
     return { date: r.Date, volumeRatio: num(r['PutCallVolumeRatio%']), oiRatio: num(r['PutCallOIRatio%']) };
   });
   await step('fx', async () => { // 美元/台幣（每日更新的公開匯率）
+    if (forPages) {
+      const rows = await get('https://cpx.cbc.gov.tw/api/OpenData/FTDOpenData_Day');
+      const latest = rows.findLast(r => /^\d{8}$/.test(r['日期']) && num(r.NTD_USD) > 0);
+      if (!latest) throw new Error('查無中央銀行收盤匯率');
+      return { usdTwd: num(latest.NTD_USD), updated: isoDate(latest['日期']), source: '中央銀行' };
+    }
     const j = await get('https://open.er-api.com/v6/latest/USD');
-    return { usdTwd: j.rates?.TWD ?? null, updated: j.time_last_update_utc };
+    return { usdTwd: j.rates?.TWD ?? null, updated: j.time_last_update_utc, source: 'ExchangeRate-API' };
   });
-  await step('intraday', async () => { // 盤中快照：先試證交所 MIS，失敗退 Yahoo（延遲約 15–20 分鐘）
+  if (!forPages) await step('intraday', async () => { // 盤中快照：先試證交所 MIS，失敗退 Yahoo（延遲約 15–20 分鐘）
     try {
-      const codes = ['tse_t00.tw', ...WATCHLIST.map(c => `tse_${c}.tw`)].join('|');
+      const codes = ['tse_t00.tw', ...WATCHLIST.map(c => `${out.otcWatch?.[c] ? 'otc' : 'tse'}_${c}.tw`)].join('|');
       const text = await get(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${codes}&json=1&delay=0`, 'text');
       const j = JSON.parse(text.slice(text.indexOf('{')));
       const items = {};
@@ -114,7 +174,15 @@ async function finance() {
         return { price: m.regularMarketPrice, prevClose: m.chartPreviousClose, time: new Date(m.regularMarketTime * 1000).toISOString() };
       };
       const items = { t00: { name: '發行量加權股價指數', ...(await chart('%5ETWII')) } };
-      for (const c of WATCHLIST) { try { items[c] = await chart(`${c}.TW`); } catch { try { items[c] = await chart(`${c}.TWO`); } catch {} } }
+      await Promise.all(WATCHLIST.map(async c => {
+        const markets = out.otcWatch?.[c] ? ['TWO', 'TW'] : ['TW', 'TWO'];
+        for (const market of markets) {
+          try {
+            items[c] = await chart(`${c}.${market}`);
+            break;
+          } catch {}
+        }
+      }));
       return { source: 'Yahoo Finance（約延遲 15–20 分鐘）', items, misError: e.message };
     }
   });
@@ -127,7 +195,7 @@ function parseRss(xml, category) {
   const items = [];
   for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
     const g = tag => (m[1].match(new RegExp(`<${tag}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${tag}>`)) || [])[1]?.trim();
-    items.push({ title: g('title'), link: g('link'), pubDate: g('pubDate'), category, source: '中央社' });
+    items.push({ title: g('title'), link: g('feedburner:origLink') || g('link'), pubDate: g('pubDate'), category, source: '中央通訊社' });
   }
   for (const m of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) { // 公視 Atom
     const title = (m[1].match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/) || [])[1]?.trim();
@@ -135,26 +203,56 @@ function parseRss(xml, category) {
     const pubDate = (m[1].match(/<updated>([\s\S]*?)<\/updated>/) || [])[1]?.trim();
     items.push({ title, link, pubDate, category, source: '公視' });
   }
-  return items.filter(i => i.title && i.link);
+  return items.flatMap(item => {
+    if (!item.title || !item.link) return [];
+    try {
+      const url = new URL(item.link.replaceAll('&amp;', '&'));
+      if (!['https:', 'http:'].includes(url.protocol)) return [];
+      url.hash = '';
+      for (const key of [...url.searchParams.keys()]) {
+        if (key.startsWith('utm_') || key === 'fbclid') url.searchParams.delete(key);
+      }
+      return [{ ...item, link: url.href }];
+    } catch { return []; }
+  });
 }
 async function news() {
   const feeds = { 政治: 'politics', 國際: 'intworld', 社會: 'social', 產經: 'finance' };
   const out = { fetchedAt: now.toISOString(), categories: {}, errors: [] };
-  const seen = new Set();
+  const byTime = (a, b) => (Date.parse(b.pubDate) || 0) - (Date.parse(a.pubDate) || 0);
+  const newsByCategory = {};
   for (const [cat, slug] of Object.entries(feeds)) {
     try {
       let items = parseRss(await get(`https://feeds.feedburner.com/rsscna/${slug}`, 'text'), cat)
         .filter(i => !EXCLUDE.test(i.title));
       if (cat === '國際') items = items.filter(i => INTL_KEEP.test(i.title));
-      out.categories[cat] = items.filter(i => !seen.has(i.link) && seen.add(i.link)).slice(0, 10);
-    } catch (e) { out.errors.push(`${cat}: ${e.message}`); out.categories[cat] = []; }
+      newsByCategory[cat] = items.sort(byTime);
+    } catch (e) { out.errors.push(`${cat}: ${e.message}`); newsByCategory[cat] = []; }
   }
-  try { // 公視併入焦點池，跨分類去重
-    const pts = parseRss(await get('https://news.pts.org.tw/xml/newsfeed.xml', 'text'), '焦點')
-      .filter(i => !EXCLUDE.test(i.title) && !seen.has(i.link));
-    out.categories['焦點'] = [...Object.values(out.categories).flat().slice(0, 6), ...pts.slice(0, 6)]
-      .sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate)).slice(0, 12);
-  } catch (e) { out.errors.push(`公視: ${e.message}`); }
+  let pts = [];
+  if (!forPages) {
+    try {
+      pts = parseRss(await get('https://news.pts.org.tw/xml/newsfeed.xml', 'text'), '焦點')
+        .filter(i => !EXCLUDE.test(i.title)).sort(byTime);
+    } catch (e) { out.errors.push(`公視: ${e.message}`); }
+  }
+  const seen = new Set();
+  const take = (items, limit) => {
+    const selected = [];
+    for (const item of items) {
+      if (seen.has(item.link)) continue;
+      seen.add(item.link);
+      selected.push(item);
+      if (selected.length === limit) break;
+    }
+    return selected;
+  };
+  const cnaNews = Object.values(newsByCategory).flat().sort(byTime);
+  const ptsHighlights = take(pts, 6);
+  out.categories['焦點'] = [...ptsHighlights, ...take(cnaNews, 12 - ptsHighlights.length)].sort(byTime);
+  for (const [cat, items] of Object.entries(newsByCategory)) {
+    out.categories[cat] = take(items, 10);
+  }
   return out;
 }
 
@@ -163,19 +261,21 @@ async function energy() {
   const step = async (name, fn) => { try { out[name] = await fn(); } catch (e) { out.errors.push(`${name}: ${e.message}`); } };
   await step('crude', async () => { // 能源署國際原油價格（近 30 天三線）
     const csv = await get('https://www2.moeaea.gov.tw/oil111/csv/GlobalOilOpenData.csv', 'text');
-    return csv.trim().split('\n').slice(1, 31).map(l => {
+    const rows = csv.trim().split('\n').slice(1).map(l => {
       const [date, wti, dubai, brent] = l.split(',');
       return { date, wti: num(wti), dubai: num(dubai), brent: num(brent) };
-    }).reverse();
+    });
+    return last30Days(rows, row => isoDate(row.date));
   });
   const symbols = { gold: 'GC=F', copper: 'HG=F', natgas: 'NG=F', wheat: 'ZW=F', soybean: 'ZS=F', corn: 'ZC=F' };
   out.commodities = {};
-  for (const [name, sym] of Object.entries(symbols)) {
+  if (!forPages) for (const [name, sym] of Object.entries(symbols)) {
     try {
       const j = await get(`https://query2.finance.yahoo.com/v8/finance/chart/${sym}?interval=1d&range=1mo`);
       const r = j.chart.result[0];
-      out.commodities[name] = r.timestamp.map((t, i) => ({ date: new Date(t * 1000).toISOString().slice(0, 10), close: r.indicators.quote[0].close[i] }))
-        .filter(x => x.close != null);
+      const rows = r.timestamp.map((t, i) => ({ date: new Date(t * 1000).toISOString().slice(0, 10), close: r.indicators.quote[0].close[i] }))
+        .filter(x => Number.isFinite(x.close));
+      out.commodities[name] = last30Days(rows, row => row.date);
     } catch (e) { out.errors.push(`${name}: ${e.message}`); }
   }
   await step('cpc', async () => {
@@ -191,22 +291,27 @@ async function energy() {
   return out;
 }
 
-async function weather() { // 泰山區；CWA 鄉鎮頁為個人版例外，失敗退回 Open-Meteo
+async function weather() { // 泰山區使用 Open-Meteo，另外附上中央氣象署原頁
   const out = { fetchedAt: now.toISOString(), errors: [] };
   try {
-    const j = await get('https://api.open-meteo.com/v1/forecast?latitude=25.06&longitude=121.42&hourly=temperature_2m,apparent_temperature,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Asia%2FTaipei&forecast_days=7');
+    const j = await get('https://api.open-meteo.com/v1/forecast?latitude=25.06&longitude=121.42&hourly=temperature_2m,apparent_temperature,weather_code,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=Asia%2FTaipei&forecast_days=7');
     out.forecast = j; out.source = 'Open-Meteo';
   } catch (e) { out.errors.push(`forecast: ${e.message}`); }
   try {
-    out.aqi = await get('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=25.06&longitude=121.42&hourly=us_aqi&timezone=Asia%2FTaipei');
+    out.aqi = await get('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=25.06&longitude=121.42&hourly=us_aqi,pm2_5,pm10&timezone=Asia%2FTaipei');
   } catch (e) { out.errors.push(`aqi: ${e.message}`); }
   out.cwaTownUrl = 'https://www.cwa.gov.tw/V8/C/W/Town/Town.html?TID=6501600';
   return out;
 }
 
-await mkdir(new URL('../data/', import.meta.url), { recursive: true });
+// 公開部署只讀 dist/data，避免把倉庫裡的個人版快照混入 Pages。
+const outputDir = new URL(forPages ? '../dist/data/' : '../data/', import.meta.url);
+await mkdir(outputDir, { recursive: true });
 for (const [name, fn] of [['finance', finance], ['news', news], ['energy', energy], ['weather', weather]]) {
   const data = await fn();
-  await writeFile(new URL(`../data/${name}.json`, import.meta.url), JSON.stringify(data));
+  if (forPages && name === 'finance' && !data.taiexHistory?.length && !data.stocks?.date) {
+    throw new Error(`上市行情無法取得：${data.errors.join('；')}`);
+  }
+  await writeFile(new URL(`${name}.json`, outputDir), JSON.stringify(data));
   console.log(name, 'errors:', data.errors?.length ? data.errors : 'none');
 }

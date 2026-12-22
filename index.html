@@ -12,18 +12,20 @@
 </head>
 <body>
 <header class="topbar">
-  <h1>TaiwanGlance <span>台灣一覽</span></h1>
+  <h1 class="sr-only">TaiwanGlance 台灣一覽</h1>
+  <time id="taipeiClock"></time>
   <div class="topbar-right">
-    <span id="updatedAt" class="muted"></span>
-    <button id="refreshBtn" type="button">更新</button>
+    <span id="updatedAt" class="muted" role="status"></span>
+    <button id="refreshBtn" type="button">讀取最新</button>
+    <a id="dataWorkflow" class="toolbar-link" target="_blank" rel="noopener" title="在 GitHub Actions 選擇 Run workflow" hidden>手動更新</a>
     <button id="settingsBtn" type="button">設定</button>
   </div>
 </header>
 
-<nav class="tabs" role="tablist">
-  <button data-tab="finance" class="active" type="button">經濟金融</button>
-  <button data-tab="news" type="button">時事新聞</button>
-  <button data-tab="weather" type="button">氣象環境</button>
+<nav class="tabs" aria-label="儀表板區塊">
+  <a href="#finance">經濟金融</a>
+  <a href="#news">時事新聞</a>
+  <a href="#weather">氣象環境</a>
 </nav>
 
 <main>
@@ -35,11 +37,20 @@
     <article class="card calendar" id="calendarCard" aria-label="今日日曆"></article>
   </section>
 
-  <section id="tab-finance" class="tab active">
+  <section class="card market-overview" aria-label="今日概況">
     <div class="grid market-row" id="marketRow"></div>
+  </section>
+  <div class="dashboard">
+  <section id="finance" class="panel-column" aria-label="經濟金融">
+    <article class="card">
+      <div class="card-head"><h2>三大法人買賣超（億元）</h2><span class="muted" id="institutionsMeta"></span></div>
+      <div id="institutions"></div>
+    </article>
     <article class="card"><div class="card-head"><h2>市場溫度計</h2><span class="muted" id="thermoMeta"></span></div>
+      <div id="breadthBar"></div>
       <div class="grid thermo" id="thermometer"></div><p id="thermoVerdict" class="verdict"></p></article>
-    <article class="card"><div class="card-head"><h2>法人與籌碼</h2><span class="muted" id="chipsMeta"></span></div>
+    <article class="card"><div class="card-head"><h2>期貨與籌碼</h2><span class="muted" id="chipsMeta"></span></div>
+      <div id="futuresTable"></div>
       <div class="grid chips" id="chips"></div></article>
     <article class="card">
       <div class="card-head"><h2>關注清單</h2><span class="muted" id="watchMeta"></span></div>
@@ -48,7 +59,7 @@
         <div><h3>生活景氣組</h3><div id="watchLife"></div></div>
       </div>
       <form id="watchAdd" class="watch-add">
-        <input name="code" placeholder="股票代號，如 2609" maxlength="6" required>
+        <input name="code" aria-label="股票代號" placeholder="股票代號，如 2609" maxlength="6" pattern="[0-9A-Za-z]{1,6}" required>
         <select name="group"><option value="tech">科技權值組</option><option value="life">生活景氣組</option></select>
         <button type="submit">加入</button>
       </form>
@@ -62,23 +73,22 @@
     </article>
   </section>
 
-  <section id="tab-news" class="tab">
-    <article class="card">
-      <div class="card-head"><h2>新聞焦點</h2><span class="muted" id="newsMeta"></span></div>
+  <div class="panel-column">
+    <section id="news" class="card">
+      <div class="card-head"><h2>時事新聞</h2><span class="muted" id="newsMeta"></span></div>
       <div class="news-tabs" id="newsTabs"></div>
       <ul class="news-list" id="newsList"></ul>
-    </article>
-  </section>
+    </section>
 
-  <section id="tab-weather" class="tab">
-    <article class="card">
-      <div class="card-head"><h2>新北市泰山區</h2><span class="muted" id="weatherMeta"></span></div>
+    <section id="weather" class="card">
+      <div class="card-head"><h2>氣象環境・泰山區</h2><span class="muted" id="weatherMeta"></span></div>
       <div id="weatherNow" class="weather-now"></div>
       <h3>逐時溫度趨勢</h3><div id="hourlyChart"></div>
       <h3>一週預報</h3><div class="week" id="weekCards"></div>
       <p class="muted" id="aqiLine"></p>
-    </article>
-  </section>
+    </section>
+  </div>
+  </div>
 </main>
 
 <dialog id="settingsDialog">
@@ -95,7 +105,7 @@
   </form>
 </dialog>
 
-<footer class="muted">資料來源見 README。數字僅供參考，不構成投資建議。</footer>
+<footer class="muted">資料來源 <a href="https://openapi.twse.com.tw/">證交所</a>、<a href="https://www.tpex.org.tw/openapi/">櫃買中心</a>、<a href="https://openapi.taifex.com.tw/">期交所</a>、<a href="https://data.gov.tw/dataset/6029">能源署</a>、<a href="https://www.cpc.com.tw/">中油</a>、<a href="https://www.taipower.com.tw/">台電</a>。數字僅供參考，不構成投資建議。</footer>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

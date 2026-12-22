@@ -20,13 +20,22 @@ export function lineChart(series, { width = 720, height = 200, unit = '' } = {})
   const X = i => 44 + i / Math.max(n - 1, 1) * (width - 56);
   const Y = v => 12 + (hi - v) / (hi - lo) * (height - 40);
   const lines = series.map(s => {
-    const pts = s.points.map((p, i) => `${X(i)},${Y(p.y)}`).join(' ');
-    const last = s.points[s.points.length - 1];
-    return `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2"/>
-      <text x="${X(s.points.length - 1) - 4}" y="${Y(last.y) - 6}" text-anchor="end" fill="${s.color}">${esc(s.label)} ${fmt(last.y)}${unit}</text>`;
+    const commands = [];
+    let last = -1;
+    s.points.forEach((point, index) => {
+      if (!Number.isFinite(point.y)) return;
+      const command = last >= 0 && last === index - 1 ? 'L' : 'M';
+      commands.push(`${command}${X(index)},${Y(point.y)}`);
+      last = index;
+    });
+    if (last < 0) return '';
+    const latest = s.points[last].y;
+    return `<path d="${commands.join(' ')}" fill="none" stroke="${s.color}" stroke-width="2"${s.dashed ? ' stroke-dasharray="4 4"' : ''}/>
+      <text x="${X(last) - 4}" y="${Y(latest) - 6}" text-anchor="end" fill="${s.color}">${esc(s.label)} ${fmt(latest)}${unit}</text>`;
   }).join('');
   const labels = series[0].points;
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img">
+  const chartLabel = series.map(s => s.label).filter(Boolean).join('、') || '數據';
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(chartLabel)}趨勢">
     <text x="2" y="${Y(max) + 3}">${fmt(max)}</text><text x="2" y="${Y(min) + 3}">${fmt(min)}</text>
     ${lines}
     <text x="44" y="${height - 4}">${esc(labels[0]?.x ?? '')}</text>

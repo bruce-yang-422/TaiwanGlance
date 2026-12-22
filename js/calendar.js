@@ -40,9 +40,10 @@ export function renderCalendar(el) {
   mini += '<span></span>'.repeat(firstDow);
   for (let i = 1; i <= daysInMonth; i++) mini += `<span class="${i === d ? 'today' : ''}">${i}</span>`;
   el.innerHTML = `
-    <div class="cal-top">${y} 年 ${m + 1} 月</div>
+    <div class="cal-top">${y} 年 ${m + 1} 月 <small>民國 ${y - 1911} 年</small></div>
     <div class="cal-day">${d}</div>
-    <div>${WEEKDAYS[now.getDay()]}${term ? `・今日${term}` : ''}</div>
+    <div class="cal-weekday">${WEEKDAYS[now.getDay()]}</div>
     <div class="cal-lunar">${lunarText(now)}</div>
+    ${term ? `<div class="muted">今日${term}</div>` : ''}
     <div class="cal-mini">${mini}</div>`;
 }
