@@ -120,11 +120,13 @@
 <dialog id="settingsDialog">
   <form method="dialog" id="settingsForm">
     <h2>設定</h2>
-    <p class="muted">選擇導讀服務後會帶入官方端點與預設模型。手動金鑰會依服務分別儲存在此瀏覽器。本機預覽也可讀取 .env。</p>
+    <p class="muted">選擇 AI 服務後會帶入適合每日導讀的省費模型。各服務的金鑰分開儲存在此瀏覽器，本機預覽也可讀取 .env。</p>
     <label>AI 服務<select name="provider"></select></label>
     <label>API 端點<input name="endpoint" type="url" spellcheck="false" autocomplete="off"></label>
     <label>API key<input name="apiKey" type="password" autocomplete="off"></label>
-    <label>模型<input name="model" autocapitalize="none" spellcheck="false"></label>
+    <label id="modelPresetSetting">模型<select name="modelPreset" aria-describedby="modelInfo"></select></label>
+    <p class="muted" id="modelInfo" hidden><span id="modelPrice"></span> <a id="modelPricing" target="_blank" rel="noopener">官方價格</a></p>
+    <label id="modelIdSetting" hidden>自訂模型代號<input name="model" pattern="\S+" autocapitalize="none" spellcheck="false"></label>
     <label id="workspaceSetting" hidden>Claude Workspace ID（選填）<input name="workspaceId" placeholder="wrkspc_…" autocapitalize="none" spellcheck="false"></label>
     <div class="dialog-actions">
       <button value="cancel" formnovalidate>取消</button>

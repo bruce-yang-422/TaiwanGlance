@@ -88,7 +88,7 @@ export async function renderGuide(data, els) {
   const { provider, profiles } = loadSettings();
   const config = AI_PROVIDERS[provider];
   const { endpoint, apiKey, model: selectedModel, workspaceId } = profiles[provider] ?? {};
-  const model = selectedModel || config?.model || AI_PROVIDERS.openai.model;
+  const model = selectedModel || (config ?? AI_PROVIDERS.openai).models[0].id;
   let local = false;
   if (!apiKey && config && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
     local = await fetch('api/guide', { cache: 'no-store', signal })

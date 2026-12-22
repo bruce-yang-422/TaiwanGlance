@@ -99,6 +99,21 @@ const fields = settingsForm.elements;
 fields.provider.replaceChildren(...Object.entries(AI_PROVIDERS).map(([id, config]) => new Option(config.name, id)),
   new Option('自訂（OpenAI 相容）', 'custom'));
 let settingsDraft;
+function updateModelFields() {
+  const config = AI_PROVIDERS[settingsDraft.provider];
+  const selected = config?.models.find(model => model.id === fields.modelPreset.value);
+  const needsModelId = !selected;
+  $('modelIdSetting').hidden = !needsModelId;
+  fields.model.disabled = !needsModelId;
+  fields.model.required = needsModelId;
+  $('modelInfo').hidden = !selected;
+  if (selected) {
+    $('modelPrice').textContent = selected.rates
+      ? `標準付費每百萬 tokens 輸入 US$${selected.rates[0]}、輸出 US$${selected.rates[1]}。`
+      : '費用較高，適合需要更深入整理的導讀。';
+    $('modelPricing').href = selected.docs;
+  }
+}
 function showProviderSettings(provider) {
   const config = AI_PROVIDERS[provider];
   const profile = settingsDraft.profiles[provider] ?? {};
@@ -109,15 +124,23 @@ function showProviderSettings(provider) {
   fields.endpoint.placeholder = config ? '' : 'https://…/v1/chat/completions';
   fields.apiKey.value = profile.apiKey ?? '';
   fields.apiKey.placeholder = config?.keyHint ?? '';
-  fields.model.value = profile.model || config?.model || '';
-  fields.model.required = !config;
+  const options = config?.models ?? [];
+  fields.modelPreset.replaceChildren(...options.map((model, index) =>
+    new Option(`${index === 0 ? '省費推薦' : '進階'} · ${model.name}`, model.id)), new Option('自訂模型代號', ''));
+  $('modelPresetSetting').hidden = !config;
+  fields.modelPreset.disabled = !config;
+  const model = profile.model || options[0]?.id || '';
+  const preset = options.some(option => option.id === model);
+  fields.modelPreset.value = preset ? model : '';
+  fields.model.value = preset ? '' : model;
+  updateModelFields();
   fields.workspaceId.value = profile.workspaceId ?? '';
   $('workspaceSetting').hidden = provider !== 'claude';
 }
 function saveDraftProfile() {
   const provider = settingsDraft.provider;
   settingsDraft.profiles[provider] = {
-    apiKey: fields.apiKey.value.trim(), model: fields.model.value.trim(),
+    apiKey: fields.apiKey.value.trim(), model: fields.modelPreset.value || fields.model.value.trim(),
     ...(provider === 'custom' && { endpoint: fields.endpoint.value.trim() }),
     ...(provider === 'claude' && { workspaceId: fields.workspaceId.value.trim() }),
   };
@@ -132,6 +155,7 @@ fields.provider.onchange = () => {
   settingsDraft.provider = fields.provider.value;
   showProviderSettings(settingsDraft.provider);
 };
+fields.modelPreset.onchange = updateModelFields;
 settingsForm.onsubmit = event => {
   if (event.submitter?.value === 'cancel') return;
   saveDraftProfile();

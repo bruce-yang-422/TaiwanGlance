@@ -53,7 +53,7 @@ async function generateGuide(request, response) {
   const config = AI_PROVIDERS[provider];
   const apiKey = apiKeys.get(provider);
   if (!apiKey) return json(response, 503, { error: `請設定本機 ${config.keyEnv}` });
-  const model = input?.model || config.model;
+  const model = input?.model || config.models[0].id;
   if (typeof input?.prompt !== 'string' || !input.prompt.trim() ||
       typeof model !== 'string' || !/^[a-zA-Z0-9_.:-]{1,150}$/.test(model)) {
     return json(response, 400, { error: '請提供有效的模型與導讀資料' });
