@@ -96,7 +96,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .environment-column { display: contents; }
 #finance { grid-area: finance; }
 #news { grid-area: news; }
-#watchlist { grid-area: watch; }
+#watchlist { grid-area: watch; container-type: inline-size; }
 #energy { grid-area: energy; }
 #weather { grid-area: weather; align-self: stretch; }
 .traffic-cameras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -362,6 +362,10 @@ input, select {
   .week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
+@container (max-width: 500px) {
+  .watch-groups { grid-template-columns: 1fr; gap: 12px; }
+}
+
 @media (prefers-color-scheme: light) {
   .weather-card {
     --weather-warm: #975500;
@@ -387,13 +391,9 @@ footer p { margin: 12px 0 0; }
 svg { display: block; height: auto; }
 svg text { font-size: 10px; fill: var(--muted); }
 
-/* 21:9 的右側欄獨立排列能源與氣象，左側兩欄下方保留雙欄關注清單。 */
-@media (min-width: 1440px) and (min-aspect-ratio: 11 / 5) {
-  :root {
-    --page-max: 2440px;
-    --page-gutter: 24px;
-    --layout-gap: 16px;
-  }
+/* 16:9 與 16:10 的關注清單跨左側兩欄，能源與氣象以右欄排列。 */
+@media (min-width: 1024px) and (min-aspect-ratio: 3 / 2) {
+  :root { --layout-gap: 16px; }
   .dashboard {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas: "finance news environment" "watch watch environment";
@@ -405,6 +405,16 @@ svg text { font-size: 10px; fill: var(--muted); }
     grid-template-areas: "energy" "weather";
     gap: var(--layout-gap);
     min-width: 0;
+  }
+}
+
+/* 21:9 為關注清單提供獨立欄位，右側維持能源與氣象的排列。 */
+@media (min-width: 1440px) and (min-aspect-ratio: 11 / 5) {
+  :root { --page-max: 2440px; --page-gutter: 24px; }
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr) minmax(0, 1.2fr) minmax(0, 1.12fr);
+    grid-template-areas: "finance news watch environment";
+    grid-template-rows: auto;
   }
   .guide-sections { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -440,7 +450,6 @@ svg text { font-size: 10px; fill: var(--muted); }
   .traffic-cameras { grid-template-columns: 1fr; }
   :root { --page-gutter: 12px; }
   .hero, .guide-sections { grid-template-columns: 1fr; }
-  .watch-groups { grid-template-columns: 1fr; gap: 12px; }
   .calendar { order: -1; width: min(216px, 100%); justify-self: center; }
   .cal-day { font-size: 60px; }
   .card { padding: 12px; }
