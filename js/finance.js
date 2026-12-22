@@ -37,7 +37,8 @@ export function renderOverview({ finance: f, energy, weather }, els) {
     : f.fx ? '<a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a>' : '';
   els.marketRow.innerHTML = [
     stat(`加權指數 ${taiex?.date ?? ''}`, fmt(taiex?.close), changeHtml(taiex?.change, taiex?.close - taiex?.change)),
-    stat(`櫃買指數 ${tpex?.date ?? ''}`, fmt(tpex?.close), changeHtml(tpex?.change, tpex?.close - tpex?.change)),
+    stat(`櫃買指數 ${tpex?.date ?? ''}`, fmt(tpex?.close),
+      [changeHtml(tpex?.change, tpex?.close - tpex?.change), f.retainedFrom?.tpexHistory && '沿用前次資料'].filter(Boolean).join('<br>')),
     stat(`台指期${f.futures?.night ? '夜盤' : '日盤'} ${esc(futures?.date)}`, fmt(futures?.last, 0), changeHtml(futures?.change, futures?.last - futures?.change)),
     stat('美元／台幣', fmt(f.fx?.usdTwd, 3), [esc(f.fx?.updated), fxSource].filter(Boolean).join('<br>')),
     stat(`WTI 原油 ${esc(latestWti?.date)}`, latestWti ? `$${fmt(latestWti.wti)}` : '—',

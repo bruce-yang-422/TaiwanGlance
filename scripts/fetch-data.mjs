@@ -72,7 +72,7 @@ async function finance() {
     return [...history.values()].sort((a, b) => a.date.localeCompare(b.date));
   });
   await step('tpexHistory', async () => {
-    const rows = await get('https://www.tpex.org.tw/openapi/v1/tpex_index');
+    const rows = await get('https://www.tpex.org.tw/openapi/v1/tpex_index', 'json', true);
     return rows.map(r => ({ date: `${r.Date.slice(0,4)}-${r.Date.slice(4,6)}-${r.Date.slice(6)}`, close: num(r.Close), change: num(r.Change) }));
   });
   await step('stocks', async () => { // 上市全市場收盤（關注清單＋漲跌家數＋台積電貢獻估算）
@@ -319,37 +319,48 @@ async function weather() { // 泰山區使用 Open-Meteo，另外附上中央氣
 // 公開部署只讀 dist/data，避免把倉庫裡的個人版快照混入 Pages。
 const outputDir = new URL(forPages ? '../dist/data/' : '../data/', import.meta.url);
 const localDataDir = new URL('../data/', import.meta.url);
-const hasOtcQuotes = data => Object.keys(data?.otcWatch ?? {}).length > 0;
-const hasPowerReserve = data => Number.isFinite(data?.taipower?.reserveRate);
+const retainedFields = {
+  finance: {
+    tpexHistory: data => Boolean(data?.tpexHistory?.length),
+    otcWatch: data => Object.keys(data?.otcWatch ?? {}).length > 0,
+  },
+  energy: {
+    taipower: data => Number.isFinite(data?.taipower?.reserveRate),
+  },
+};
 
-async function retainPrevious(data, file, key, usable) {
-  if (usable(data)) return;
-  let previous;
+async function retainPrevious(data, name) {
+  const missing = Object.entries(retainedFields[name] ?? {}).filter(([, usable]) => !usable(data));
+  if (!missing.length) return;
+  const file = `${name}.json`;
+  const snapshots = [];
   if (forPages && publishedPages) {
     try {
       const base = new URL(publishedPages.replace(/\/?$/, '/'));
-      if (base.protocol === 'https:') previous = await get(new URL(`data/${file}`, base));
+      if (base.protocol === 'https:') snapshots.push(await get(new URL(`data/${file}`, base)));
     } catch { /* 本次無法讀取已發布的資料，改試倉庫內的初始快照。 */ }
   }
-  if (!usable(previous)) {
+  if (missing.some(([, usable]) => !snapshots.some(usable))) {
     try {
-      previous = JSON.parse(await readFile(new URL(file, localDataDir), 'utf8'));
-    } catch { return; }
+      snapshots.push(JSON.parse(await readFile(new URL(file, localDataDir), 'utf8')));
+    } catch { /* 沒有本機快照時保留原始抓取結果。 */ }
   }
-  if (!usable(previous)) return;
 
   // 只沿用允許發布的指定欄位，保留最早抓取時間，避免累次展延舊資料。
-  data[key] = previous[key];
-  data.retainedFrom = {
-    [key]: previous.retainedFrom?.[key] ?? previous.fetchedAt ?? '未知',
-  };
+  for (const [key, usable] of missing) {
+    const previous = snapshots.find(usable);
+    if (!previous) continue;
+    data[key] = previous[key];
+    data.retainedFrom ??= {};
+    data.retainedFrom[key] = previous.retainedFrom?.[key] ?? previous.fetchedAt ?? '未知';
+  }
 }
 
 await mkdir(outputDir, { recursive: true });
-for (const [name, fn] of [['finance', finance], ['news', news], ['energy', energy], ['weather', weather]]) {
-  const data = await fn();
-  if (name === 'finance') await retainPrevious(data, 'finance.json', 'otcWatch', hasOtcQuotes);
-  if (name === 'energy') await retainPrevious(data, 'energy.json', 'taipower', hasPowerReserve);
+const datasets = await Promise.all(Object.entries({ finance, news, energy, weather })
+  .map(async ([name, load]) => [name, await load()]));
+for (const [name, data] of datasets) {
+  await retainPrevious(data, name);
   if (forPages && name === 'finance' && !data.taiexHistory?.length && !data.stocks?.date) {
     throw new Error(`上市行情無法取得：${data.errors.join('；')}`);
   }
