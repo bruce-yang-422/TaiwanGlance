@@ -10,9 +10,9 @@ export const cls = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const taipeiNow = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
 
-export function apiSourceBadge(source, detail = '資料') {
+export function apiSourceBadge(source, detail = '資料', compactLabel = false) {
   const label = esc(`${detail}由 ${source} 授權 API 取得`);
-  return `<span class="api-source-badge" role="img" aria-label="${label}" title="${label}">✓</span>`;
+  return `<span class="api-source-badge${compactLabel ? ' api-source-chip' : ''}" role="img" aria-label="${label}" title="${label}">${compactLabel ? '✓ API' : '✓'}</span>`;
 }
 
 // 多線曲線圖（時間顆粒用曲線，不用卡片）

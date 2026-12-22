@@ -109,7 +109,7 @@ main.guide-disabled {
 #finance { grid-area: finance; }
 #news { grid-area: news; }
 #watchlist { grid-area: watch; container-type: inline-size; }
-#energy { grid-area: energy; }
+#energy { grid-area: energy; container-type: inline-size; }
 #weather { grid-area: weather; align-self: stretch; }
 .traffic-cameras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; }
 .traffic-camera { min-width: 0; }
@@ -148,6 +148,10 @@ main.guide-disabled {
   vertical-align: middle;
 }
 .api-source-label { display: inline-flex; align-items: center; gap: 4px; }
+.api-source-chip { width: auto; padding-inline: 6px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+@media (prefers-color-scheme: light) {
+  .api-source-chip { color: #805004; }
+}
 .muted { color: var(--muted); font-size: 12px; }
 .up { color: var(--up); }
 .down { color: var(--down); }
@@ -203,6 +207,13 @@ mark { padding: 0 3px; border-radius: 3px; background: var(--hl); color: var(--t
 .market-date > span { padding-inline: 4px; border-radius: 4px; background: var(--card2); }
 .market-date-earlier { color: var(--text); }
 .market-date-earlier > span { background: color-mix(in srgb, var(--accent) 24%, var(--card)); }
+.market-date-pill { padding-inline: 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--card2); }
+.market-date-pill > span { padding-inline: 0; background: transparent; }
+.market-date-pill > span::before { content: '・'; }
+.market-date-pill.market-date-earlier { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 52%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, var(--card)); font-weight: 700; }
+@media (prefers-color-scheme: light) {
+  .market-date-pill.market-date-earlier { color: #805004; }
+}
 .guide-night .market-date { margin-inline: 5px; }
 .market-overview-note { margin: 10px 4px 0; }
 .market-intraday-note { display: block; margin-top: 3px; }
@@ -241,6 +252,11 @@ mark { padding: 0 3px; border-radius: 3px; background: var(--hl); color: var(--t
 .institution-dates { margin: 8px 0 0; }
 .institution-margin { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .chips { grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); margin-top: 12px; }
+.international-market { list-style: none; padding: 0; margin: 0; }
+.international-market li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.international-market small, .international-market .muted { font-size: 12px; }
+.international-value { display: grid; align-content: start; justify-items: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.international-value b { font-size: 16px; }
 
 .watch-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .watch-column { display: grid; align-content: start; gap: 14px; min-width: 0; }
@@ -267,6 +283,13 @@ input, select {
   font: inherit;
 }
 .energy-guide p { margin: 5px 0 12px; }
+.energy-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.energy-columns > div { min-width: 0; }
+.energy-history { container-type: inline-size; }
+@container (min-width: 650px) {
+  .energy-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+#energyAi { margin-bottom: 12px; border-bottom: 1px solid var(--border); }
 .market-trend { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .oil-legend { display: grid; gap: 3px; padding: 0; margin: 0 0 6px; list-style: none; }
 .oil-legend li, .commodity-heading, .commodity-range { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; }
@@ -277,6 +300,9 @@ input, select {
 .commodities, .energy-fuel, .energy-power { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .commodities > h3 { margin: 0 0 6px; }
 .commodity-grid { grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); }
+@container (min-width: 400px) {
+  .commodity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .commodity-card { min-width: 0; padding: 9px; border-radius: 10px; background: var(--card2); }
 .commodity-heading, .commodity-range { justify-content: space-between; }
 .commodity-heading .market-trend { font-size: 12px; font-weight: 750; }
@@ -431,12 +457,7 @@ dialog .guide-setting { display: flex; align-items: center; gap: 8px; cursor: po
 .settings-section p:empty { display: none; }
 .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .weather-places { margin-bottom: 10px; }
-.market-api-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.market-api-list li { border-top: 1px solid var(--border); padding-top: 8px; }
-.market-api-list strong { display: block; }
-.market-api-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-variant-numeric: tabular-nums; }
-.market-api-reading .api-source-badge { align-self: center; }
-.market-api-notice { margin: 10px 0 0; font-size: 12px; }
+.market-source-notice { margin: 8px 0 0; font-size: 12px; }
 .camera-dialog { width: calc(100% - 24px); max-width: min(1520px, calc((100dvh - 96px) * 16 / 9 + 24px)); max-height: calc(100% - 20px); padding: 12px; }
 .camera-dialog-head, .camera-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .camera-dialog-head { justify-content: space-between; margin-bottom: 8px; }
@@ -453,30 +474,24 @@ footer p { margin: 12px 0 0; }
 svg { display: block; height: auto; }
 svg text { font-size: 10px; fill: var(--muted); }
 
-/* 16:9 與 16:10 的關注清單跨左側兩欄，能源與氣象以右欄排列。 */
+/* 16:9 與 16:10 的氣象維持右欄，能源跨欄放在底部。 */
 @media (min-width: 1024px) and (min-aspect-ratio: 3 / 2) {
   :root { --layout-gap: 16px; }
   .dashboard {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-areas: "finance news environment" "watch watch environment";
-    grid-template-rows: auto 1fr;
+    grid-template-areas: "finance news weather" "watch watch weather" "energy energy energy";
+    grid-template-rows: auto 1fr auto;
   }
-  .environment-column {
-    grid-area: environment;
-    display: grid;
-    grid-template-areas: "energy" "weather";
-    gap: var(--layout-gap);
-    min-width: 0;
-  }
+  #weather { align-self: start; }
 }
 
-/* 21:9 為關注清單提供獨立欄位，右側維持能源與氣象的排列。 */
+/* 21:9 為關注清單提供獨立欄位，能源保留底部寬版。 */
 @media (min-width: 1440px) and (min-aspect-ratio: 11 / 5) {
   :root { --page-max: 2440px; --page-gutter: 24px; }
   .dashboard {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr) minmax(0, 1.2fr) minmax(0, 1.12fr);
-    grid-template-areas: "finance news watch environment";
-    grid-template-rows: auto;
+    grid-template-areas: "finance news watch weather" "energy energy energy energy";
+    grid-template-rows: auto auto;
   }
   .guide-sections { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

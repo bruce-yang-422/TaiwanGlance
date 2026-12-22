@@ -5,14 +5,16 @@ export const MARKET_PROVIDERS = {
     url: 'https://api.fugle.tw/marketdata/v1.0/stock/intraday/quote/2330',
   },
   finnhub: {
-    name: 'Finnhub', env: 'FINNHUB_API_KEY', label: '輝達 NVDA',
+    name: 'Finnhub', env: 'FINNHUB_API_KEY', label: '美股報價',
     docs: 'https://finnhub.io/docs/api/quote',
-    url: 'https://finnhub.io/api/v1/quote?symbol=NVDA',
+    url: 'https://finnhub.io/api/v1/quote',
+    series: { TSM: '台積電 ADR', NVDA: 'NVIDIA', SOXX: '費半 ETF' },
   },
   fred: {
-    name: 'FRED', env: 'FRED_API_KEY', label: '美國 10 年期公債殖利率',
+    name: 'FRED', env: 'FRED_API_KEY', label: '美債殖利率與廣義美元指數',
     docs: 'https://fred.stlouisfed.org/series/DGS10',
-    url: 'https://api.stlouisfed.org/fred/series/observations?series_id=DGS10&file_type=json&sort_order=desc&limit=10',
+    url: 'https://api.stlouisfed.org/fred/series/observations?file_type=json&sort_order=desc&limit=10',
+    series: { DGS10: '美國 10 年期公債殖利率', DTWEXBGS: '美元指數（廣義）' },
     localOnly: true,
   },
 };
@@ -44,16 +46,36 @@ function marketResult(id, data) {
     const date = Number.isFinite(data.t) && data.t > 0 ? isoStamp(data.t * 1000) : '';
     return quoteResult(data.c, data.pc, date, '美元', data.dp);
   }
-  const observation = data.observations?.find(({ date, value }) =>
+  const [observation, previous] = (data.observations ?? []).filter(({ date, value }) =>
     /^\d{4}-\d{2}-\d{2}$/.test(date) && typeof value === 'string' && value.trim() && Number.isFinite(Number(value)));
-  return observation ? { price: Number(observation.value), currency: '%', date: observation.date } : null;
+  if (!observation) return null;
+  const price = Number(observation.value);
+  const base = previous ? Number(previous.value) : null;
+  const change = base == null ? null : Number((price - base).toFixed(3));
+  return { price, date: observation.date, change, percent: base ? (price - base) / base * 100 : null };
 }
 
 export async function fetchMarketData(id, apiKey, signal) {
   if (!Object.hasOwn(MARKET_PROVIDERS, id) || !validMarketKey(id, apiKey)) return { error: 'key' };
-  const url = new URL(MARKET_PROVIDERS[id].url);
-  if (id === 'finnhub') url.searchParams.set('token', apiKey);
-  if (id === 'fred') url.searchParams.set('api_key', apiKey);
+  const provider = MARKET_PROVIDERS[id];
+  if (!provider.series) return fetchReading(id, provider.url, apiKey, '', signal);
+  const entries = await Promise.all(Object.keys(provider.series).map(async symbol =>
+    [symbol, await fetchReading(id, provider.url, apiKey, symbol, signal)]));
+  const data = Object.fromEntries(entries.flatMap(([symbol, result]) => result.data ? [[symbol, result.data]] : []));
+  const count = Object.keys(data).length;
+  return count ? { data, missing: entries.length - count } : { error: entries[0][1].error };
+}
+
+async function fetchReading(id, endpoint, apiKey, symbol, signal) {
+  const url = new URL(endpoint);
+  if (id === 'finnhub') {
+    url.searchParams.set('symbol', symbol);
+    url.searchParams.set('token', apiKey);
+  }
+  if (id === 'fred') {
+    url.searchParams.set('series_id', symbol);
+    url.searchParams.set('api_key', apiKey);
+  }
   try {
     const timeout = AbortSignal.timeout(9000);
     const response = await fetch(url, {

@@ -1,7 +1,7 @@
 // AI 導讀需由使用者在設定中啟用。
 // 手動金鑰從瀏覽器設定讀取，本機 .env 金鑰則由 Node 預覽伺服器使用。
 import { cls, esc, fmt, signed, taipeiNow } from './util.js';
-import { latestCashDay, marketDateBadge, marketDay } from './market-time.js';
+import { dataAgeBadge, latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
 import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from './ai-providers.mjs';
 import { loadSettings } from './preferences.mjs';
@@ -213,7 +213,8 @@ async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, sig
     const { text, finishReason } = local ? payload : guideResult(provider, payload);
     if (finishReason === 'length') throw new Error('導讀未完整產生');
     if (typeof text !== 'string' || !text.trim()) throw new Error('API 未回傳導讀內容');
-    const result = { text, generatedAt: Date.now(), dataDate: marketDay(dataDate), intraday };
+    const result = { text, generatedAt: Date.now(), dataDate: marketDay(dataDate), intraday,
+      crudeDate: marketDay(data.energy?.crude?.at(-1)?.date) };
     saveGuideCache({ attemptedAt, result });
     displayGuide(els, result);
   } catch (e) {
@@ -229,7 +230,7 @@ async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, sig
   }
 }
 
-function displayGuide(els, { text, generatedAt, dataDate, intraday }, cached = false) {
+function displayGuide(els, { text, generatedAt, dataDate, intraday, crudeDate }, cached = false) {
   const timestamp = new Date(generatedAt).toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(5, 16).replace('-', '/');
   const date = dataDate ? `・文中收盤基準 ${dataDate.replaceAll('-', '/')}` : '';
   els.guideMeta.textContent = `AI 導讀・${cached ? '沿用' : '產生'} ${timestamp}${date}・${intraday ? '盤中版' : '收盤版'}`;
@@ -253,4 +254,11 @@ function displayGuide(els, { text, generatedAt, dataDate, intraday }, cached = f
   els.guideBody.innerHTML = intro + (sectionHtml ? `<div class="guide-sections">${sectionHtml}</div>` : '')
     + '<p class="muted">只解釋數字代表什麼，不構成投資建議，也不預測漲跌。</p>';
   styleHighlights(els.guideBody);
+  const energy = [...els.guideBody.querySelectorAll('.guide-sections section > h3')]
+    .find(heading => /能源|原物料/.test(heading.textContent))?.parentElement;
+  els.energyAi.hidden = !energy;
+  if (energy) {
+    els.energyAi.innerHTML = `<h3>能源 AI 導讀</h3><p class="muted">產生 ${timestamp} ${dataAgeBadge(crudeDate, '原油至 ')}</p>`;
+    for (const content of [...energy.children].slice(1)) els.energyAi.append(content.cloneNode(true));
+  }
 }

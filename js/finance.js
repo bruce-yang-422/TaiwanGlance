@@ -1,7 +1,8 @@
 import { apiSourceBadge, fmt, signed, cls, esc, lineChart, sparkline } from './util.js';
 import { currentWeather } from './weather.js';
-import { latestCashDay, marketDateBadge, marketDay } from './market-time.js';
+import { dataAgeBadge, latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
+import { MARKET_PROVIDERS } from './market-providers.mjs';
 
 const watchSymbols = new Map(WATCH_GROUPS.flatMap(({ symbols }) =>
   symbols.map(([code, name, role]) => [code, { name, role }])));
@@ -82,6 +83,38 @@ export function renderOverview({ finance: f, energy, weather }, els) {
   ].filter(Boolean).join('');
 }
 
+export function renderInternational({ finnhub, fred, updatedAt }, els) {
+  const quotes = Object.entries(MARKET_PROVIDERS.finnhub.series).flatMap(([symbol, label]) => {
+    const quote = finnhub?.[symbol];
+    if (!quote) return [];
+    const time = formatUpdate(quote.date);
+    const percent = Number.isFinite(quote.percent) ? `（${signed(quote.percent)}%）` : '';
+    const change = Number.isFinite(quote.change) ? `<span class="${cls(quote.change)}">${direction(quote.change)}${signed(quote.change)}${percent}</span>` : '';
+    return [`<li><div><strong>${label}</strong> <small class="muted">${symbol}</small>
+      <div class="muted">美股報價 <time datetime="${esc(quote.date)}">${esc(time)}（台北）</time></div></div>
+      <div class="international-value"><b>$${fmt(quote.price)}</b>${change}</div></li>`];
+  });
+  const rates = Object.entries(MARKET_PROVIDERS.fred.series).flatMap(([symbol, label]) => {
+    const quote = fred?.[symbol];
+    if (!quote) return [];
+    const isYield = symbol === 'DGS10';
+    const suffix = isYield ? ' 個百分點' : Number.isFinite(quote.percent) ? `（${signed(quote.percent)}%）` : '';
+    const change = Number.isFinite(quote.change) ? `<span class="${cls(quote.change)}">${direction(quote.change)}${signed(quote.change)}${suffix}</span>` : '';
+    return [`<li><div><strong>${label}</strong>
+      <div class="muted">FRED ${symbol}・日頻 ${dataAgeBadge(quote.date)}</div></div>
+      <div class="international-value"><b>${fmt(quote.price)}${isYield ? '%' : ''}</b>${change}</div></li>`];
+  });
+  const sources = [quotes.length && 'Finnhub', rates.length && 'FRED'].filter(Boolean).join('・');
+  els.internationalCard.hidden = !sources;
+  els.internationalList.innerHTML = [...quotes, ...rates].join('');
+  els.internationalMeta.innerHTML = sources ? `${sources} ${apiSourceBadge(sources, '資料', true)}${updatedAt ? `・${updateLabel(updatedAt)}` : ''}` : '';
+  els.internationalNote.textContent = [
+    quotes.length && '美股報價可搭配關注清單的「外銷與 AI 引擎」觀察。',
+    rates.length && '美債殖利率與廣義美元指數以 FRED 觀測日為準，公布日期可能較晚。',
+  ].filter(Boolean).join(' ');
+  els.fredNotice.hidden = !rates.length;
+}
+
 export function renderFinance(f, els) {
   const taiex = f.taiexHistory?.at(-1);
   const cashDay = latestCashDay(f);
@@ -108,31 +141,33 @@ export function renderFinance(f, els) {
   const breadthRatio = advancingOrDeclining ? b.up / advancingOrDeclining : null;
   const breadthNote = breadthRatio == null ? '' :
     breadthRatio > 0.65 ? '多數上市股票上漲' : breadthRatio < 0.35 ? '多數上市股票下跌' : '漲跌家數接近';
+  const sessionDate = (value, prefix = '') => marketDateBadge(value, cashDay, { short: true, prefix, pill: true, previous: '', late: '尚未更新' });
+  const breadthDate = b.date ?? f.stocks?.date;
   els.breadthBar.innerHTML = breadthRatio == null ? '' : `
     <div class="breadth-track" style="--advancing:${breadthRatio * 100}%"></div>
     <div class="breadth-key muted"><span>上漲 ${fmt(breadthRatio * 100, 0)}%</span>
-      <span>${marketDateBadge(b.date ?? f.stocks?.date, cashDay)} 收盤</span><span>下跌 ${fmt((1 - breadthRatio) * 100, 0)}%</span></div>`;
+      <span>${sessionDate(breadthDate, '收盤 ')}</span><span>下跌 ${fmt((1 - breadthRatio) * 100, 0)}%</span></div>`;
   els.thermoMeta.textContent = updateLabel(f.fetchedAt);
   els.thermometer.innerHTML = [
-    stat(f.stockBreadth ? '漲跌家數（上市股票）' : '漲跌家數', `<span class="${cls((b.up ?? 0) - (b.down ?? 0))}">${fmt(b.up, 0)} 漲 / ${fmt(b.down, 0)} 跌</span>`, breadthNote),
+    stat(`${f.stockBreadth ? '漲跌家數（上市股票）' : '漲跌家數'} ${sessionDate(breadthDate)}`, `<span class="${cls((b.up ?? 0) - (b.down ?? 0))}">${fmt(b.up, 0)} 漲 / ${fmt(b.down, 0)} 跌</span>`, breadthNote),
     stat('漲停／跌停家數', `${fmt(b.limitUp, 0)} / ${fmt(b.limitDown, 0)}`, f.stockBreadth ? '上市股票統計' : '漲跌幅 ≥9.5% 估算'),
-    stat('成交金額 vs 近 20 日均量',
+    stat(`成交金額 vs 近 20 日均量 ${sessionDate(taiex?.date)}`,
       taiex?.value ? `${fmt(taiex.value / 1e8, 0)} 億${volRatio != null ? `（${fmt(volRatio)} 倍）` : ''}` : '—',
-      volRatio != null ? `${dateLabel(taiex.date)}・${volRatio > 1.15 ? '量能高於近 20 日平均' : volRatio < 0.85 ? '量能低於近 20 日平均' : '量能接近近 20 日平均'}`
+      volRatio != null ? volRatio > 1.15 ? '量能高於近 20 日平均' : volRatio < 0.85 ? '量能低於近 20 日平均' : '量能接近近 20 日平均'
         : taiex?.value ? '近 20 日成交資料不足' : ''),
-    stat('0050 vs 0051 漲跌差距', spread != null ? `<span class="${cls(spread)}">${signed(spread)} 個百分點</span>` : '—',
-      spread == null ? '等候兩檔 ETF 的同日收盤資料' : `0050 ${signed(largeCap)}%・0051 ${signed(midCap)}%・${marketDateBadge(f.stocks?.date, cashDay, { short: true })}・${spreadNote}`),
-    stat('外資台指期淨部位',
+    stat(`0050 vs 0051 漲跌差距 ${spread != null ? sessionDate(f.stocks?.date) : ''}`, spread != null ? `<span class="${cls(spread)}">${signed(spread)} 個百分點</span>` : '—',
+      spread == null ? '等候兩檔 ETF 的同日收盤資料' : `0050 ${signed(largeCap)}%・0051 ${signed(midCap)}%・${spreadNote}`),
+    stat(`外資台指期淨部位 ${sessionDate(f.foreignFutures?.date)}`,
       f.foreignFutures?.netOI != null ? `<span class="${cls(f.foreignFutures.netOI)}">${signed(f.foreignFutures.netOI, 0)} 口</span>` : '—',
-      f.foreignFutures?.netOI != null ? `${f.foreignFutures.netOI < 0 ? '淨空單' : f.foreignFutures.netOI > 0 ? '淨多單' : '淨部位持平'}・${dateLabel(f.foreignFutures.date)}` : ''),
-    stat('Put/Call 未平倉比', f.putCall?.oiRatio != null ? `${fmt(f.putCall.oiRatio, 0)}%` : '—',
-      f.putCall?.oiRatio != null ? `賣權／買權未平倉口數比・${dateLabel(f.putCall.date)}` : ''),
-    stat('台指期夜盤與加權收盤差距', closingSpread != null ? `<span class="${cls(closingSpread)}">${signed(closingSpread, 0)} 點</span>` : '—',
-      closingSpread != null ? `${marketDateBadge(night.date, cashDay, { prefix: '歸屬日 ' })}・與該交易日的加權收盤比較` : '等候同一交易日的兩筆行情'),
-    stat('美元／台幣', fmt(f.fx?.usdTwd, 3), fxLabel(f.fx?.updated)),
-    stat(marginAmount ? '融資餘額增減' : '融資張數增減',
-      marginChange != null ? `<span class="${cls(marginChange)}">${signed(marginChange, marginAmount ? 1 : 0)} ${marginUnit}</span>（餘額 ${fmt(marginBalance, 0)} ${marginUnit}）` : '—',
-      dateLabel(margin?.date)),
+      f.foreignFutures?.netOI != null ? (f.foreignFutures.netOI < 0 ? '淨空單' : f.foreignFutures.netOI > 0 ? '淨多單' : '淨部位持平') : ''),
+    stat(`Put/Call 未平倉比 ${sessionDate(f.putCall?.date)}`, f.putCall?.oiRatio != null ? `${fmt(f.putCall.oiRatio, 0)}%` : '—',
+      f.putCall?.oiRatio != null ? '賣權／買權未平倉口數比' : ''),
+    stat(`台指期夜盤與加權收盤差距 ${closingSpread != null ? sessionDate(night.date, '歸屬日 ') : ''}`,
+      closingSpread != null ? `<span class="${cls(closingSpread)}">${signed(closingSpread, 0)} 點</span>` : '—',
+      closingSpread != null ? '與該交易日的加權收盤比較' : '等候同一交易日的兩筆行情'),
+    stat(`美元／台幣 ${sessionDate(f.fx?.updated)}`, fmt(f.fx?.usdTwd, 3)),
+    stat(`${marginAmount ? '融資餘額增減' : '融資張數增減'} ${sessionDate(margin?.date)}`,
+      marginChange != null ? `<span class="${cls(marginChange)}">${signed(marginChange, marginAmount ? 1 : 0)} ${marginUnit}</span>（餘額 ${fmt(marginBalance, 0)} ${marginUnit}）` : '—'),
   ].join('');
   els.thermoVerdict.textContent = '0050 追蹤大型股，0051 追蹤中型股。同日漲跌差距可用來觀察走勢有沒有擴及中型股。';
 
@@ -177,29 +212,35 @@ export function renderFinance(f, els) {
       ${changeText}<span class="muted">${margin.shortLots != null ? `・融券 ${fmt(margin.shortLots, 0)} 張` : ''}${margin.date ? `・${dateLabel(margin.date)}` : ''}</span>
     </p>`);
   }
-  const sessions = (quote, night = false) => quote?.last == null ? '—'
-    : `${fmt(quote.last)} ${percentChange(returnPercent({ close: quote.last, change: quote.change }), 2)}
-      <div class="muted">${marketDateBadge(quote.date, cashDay, { short: true, prefix: night ? '歸屬日 ' : '' })}</div>`;
   const contracts = futures.contracts ?? { TX: futures };
+  const commonDate = session => {
+    const dates = [...new Set(Object.values(contracts).filter(contract => contract[session]?.last != null)
+      .map(contract => marketDay(contract[session].date)))];
+    return dates.length === 1 ? dates[0] : '';
+  };
+  const dayDate = commonDate('day');
+  const commonNightDate = commonDate('night');
+  const sessions = (quote, sharedDate, prefix = '') => quote?.last == null ? '—'
+    : `${fmt(quote.last)} ${percentChange(returnPercent({ close: quote.last, change: quote.change }), 2)}
+      ${sharedDate ? '' : `<div>${sessionDate(quote.date, prefix)}</div>`}`;
   els.futuresTable.innerHTML = `
-    <table class="market-table"><thead><tr><th scope="col">契約</th><th scope="col">日盤</th><th scope="col">夜盤</th></tr></thead>
+    <table class="market-table"><thead><tr><th scope="col">契約</th><th scope="col">日盤 ${sessionDate(dayDate)}</th><th scope="col">夜盤 ${sessionDate(commonNightDate, '歸屬日 ')}</th></tr></thead>
       <tbody>${Object.entries({ TX: '台指期', TE: '電子期', TF: '金融期' }).filter(([code]) => contracts[code]?.day || contracts[code]?.night)
-        .map(([code, label]) => `<tr><th scope="row">${label}</th><td>${sessions(contracts[code].day)}</td><td>${sessions(contracts[code].night, true)}</td></tr>`).join('') || '<tr><td colspan="3">目前無期貨行情</td></tr>'}</tbody>
+        .map(([code, label]) => `<tr><th scope="row">${label}</th><td>${sessions(contracts[code].day, dayDate)}</td><td>${sessions(contracts[code].night, commonNightDate, '歸屬日 ')}</td></tr>`).join('') || '<tr><td colspan="3">目前無期貨行情</td></tr>'}</tbody>
     </table>`;
   els.chipsMeta.textContent = updateLabel(f.fetchedAt);
   els.chips.innerHTML = [
-    stat('外資台指期淨未平倉', f.foreignFutures?.netOI != null ? `${signed(f.foreignFutures.netOI, 0)} 口` : '—', dateLabel(f.foreignFutures?.date)),
+    stat('外資台指期淨未平倉', f.foreignFutures?.netOI != null ? `${signed(f.foreignFutures.netOI, 0)} 口` : '—', sessionDate(f.foreignFutures?.date, '部位 ')),
     stat('Put/Call 未平倉比', f.putCall?.oiRatio != null ? `${fmt(f.putCall.oiRatio)}%` : '—',
-      [f.putCall?.volumeRatio != null && `成交量比 ${fmt(f.putCall.volumeRatio)}%`, dateLabel(f.putCall?.date)].filter(Boolean).join('・')),
+      [f.putCall?.volumeRatio != null && `成交量比 ${fmt(f.putCall.volumeRatio)}%`, sessionDate(f.putCall?.date)].filter(Boolean).join('・')),
   ].join('');
-
-  renderWatch(f, els);
 }
 
-export function renderWatch(f, els) {
+export function renderWatch(f, els, fugle) {
   const watch = loadWatch();
   const cashDay = latestCashDay(f);
   const intra = f.intraday?.items || {};
+  const fugleDay = marketDay(fugle?.date);
   els.watchMeta.textContent = [
     f.stocks?.date && '盤後收盤',
     updateLabel(f.fetchedAt),
@@ -215,9 +256,19 @@ export function renderWatch(f, els) {
     const snapshot = Number.isFinite(i?.price) && (!Number.isFinite(s?.close) || Boolean(intradayDay && intradayDay > closeDay));
     const price = snapshot ? i.price : s?.close;
     const change = snapshot ? (Number.isFinite(i.prevClose) ? i.price - i.prevClose : null) : s?.change;
-    return { code, listed, s, i, snapshot, price, change, date: snapshot ? intradayDay : closeDay };
+    const date = snapshot ? intradayDay : closeDay;
+    const time = snapshot ? snapshotTime(i) : '';
+    const quote = { code, listed, s, i, snapshot, price, change, date, time };
+    if (code !== '2330' || !fugleDay || !Number.isFinite(fugle?.price)) return quote;
+    const apiTime = fugle.date.includes('T') ? snapshotTime({ time: fugle.date }) : '';
+    // 正式收盤公布後，只有價位相同的 API 報價才可作為同日來源。
+    const samePeriod = fugleDay === date && (snapshot ? apiTime && apiTime >= time : fugle.price === price);
+    if (Number.isFinite(price) && fugleDay <= date && !samePeriod) return quote;
+    const apiSnapshot = !Number.isFinite(s?.close) || fugleDay > closeDay;
+    return { ...quote, snapshot: apiSnapshot, price: fugle.price, change: apiSnapshot ? fugle.change : change,
+      date: fugleDay, time: apiTime, api: true };
   };
-  const row = ({ code, listed, s, i, snapshot, price, change, date }, referenceDay) => {
+  const row = ({ code, listed, s, i, snapshot, price, change, date, time, api }, referenceDay) => {
     const base = price != null && change != null ? price - change : null;
     const symbol = esc(code);
     const reference = watchSymbols.get(code);
@@ -225,8 +276,8 @@ export function renderWatch(f, els) {
     const market = s ? (listed ? '上市' : '上櫃') : '';
     return `<div class="watch-row"><div>${name ? `<strong>${esc(name)}</strong> <span class="muted">${symbol} ${market}</span>` : symbol}
         ${reference?.role ? `<div class="muted">${esc(reference.role)}</div>` : ''}
-        ${date ? `<div class="muted">${marketDateBadge(date, referenceDay, { previous: snapshot ? '較早快照' : '最近交易日' })}${snapshot ? ` ${esc(snapshotTime(i))}` : ''}</div>` : ''}</div>
-      <div class="price"><div><div>${fmt(price)} ${snapshot ? '<small class="muted">快照</small>' : ''}</div>
+        ${date ? `<div class="muted">${marketDateBadge(date, referenceDay, { previous: snapshot ? '較早快照' : '最近交易日' })}${time ? ` ${esc(time)}` : ''}</div>` : ''}</div>
+      <div class="price"><div><div>${fmt(price)} ${api ? apiSourceBadge(MARKET_PROVIDERS.fugle.name, '報價') : ''} ${snapshot ? '<small class="muted">快照</small>' : ''}</div>
         <div class="watch-change">${changeHtml(change, base)}</div></div>
         <button type="button" data-remove="${symbol}" aria-label="移除 ${symbol}">移除</button></div></div>`;
   };
@@ -293,7 +344,7 @@ export function renderEnergy(e, els) {
     const points = crude.map(row => ({ x: energyDate(row.date, true), y: row[key] }));
     return { label, color, points, ...priceSummary(points) };
   });
-  els.crudeChart.innerHTML = '<h3>國際原油（美元／桶）</h3>' +
+  els.crudeChart.innerHTML = `<h3>國際原油（美元／桶） ${dataAgeBadge(crude.at(-1)?.date, '最新 ')}</h3>` +
     (crude.length ? `<ul class="oil-legend">${series.map(({ label, color, latest, change, high, low }) => `
        <li><i aria-hidden="true" style="background:${color}"></i><strong>${label}</strong>
          <b>${fmt(latest)}</b>${percentChange(change)}<span class="muted">高 ${fmt(high)}・低 ${fmt(low)}</span></li>`).join('')}</ul>
@@ -316,21 +367,24 @@ export function renderEnergy(e, els) {
       <div class="commodity-range muted"><span>${points[0].x}</span><span>${points.at(-1).x}</span></div>
       <div class="commodity-extrema muted">高 ${fmt(high)}・低 ${fmt(low)}</div></div>`;
   });
-  els.commodities.innerHTML = '<h3>原物料期貨</h3>' + (commodityCards.length
+  const latestCommodity = commoditySeries.map(item => marketDay(item.date)).sort().at(-1);
+  els.commodities.innerHTML = `<h3>原物料期貨 ${dataAgeBadge(latestCommodity, '最新 ')}</h3>` + (commodityCards.length
     ? `<div class="grid commodity-grid">${commodityCards.join('')}</div><p class="muted energy-credit">期貨日線 ・ 百分比為期間漲跌幅</p>`
     : '<p class="muted energy-credit">目前無原物料期貨日線資料。</p>');
 
   const fuel = [...(e.cpc || [])].sort((a, b) => a.name.localeCompare(b.name, 'zh-TW', { numeric: true }));
   const fuelDates = [...new Set(fuel.map(row => row.effective).filter(Boolean))];
   const power = e.taipower;
+  const published = /^(\d{3})\.(\d{1,2})\.(\d{1,2})/.exec(power?.publishTime ?? '');
+  const powerDay = published ? `${Number(published[1]) + 1911}-${published[2].padStart(2, '0')}-${published[3].padStart(2, '0')}` : '';
   els.energyLife.innerHTML = `
     <section class="energy-fuel"><h3 class="sr-only">中油牌價</h3>
       ${fuel.length ? `<div class="grid fuel-grid">${fuel.map(row => stat(esc(row.name.replace('無鉛汽油', '')), fmt(row.price),
         fuelDates.length <= 1 ? '元／公升' : `元／公升・${esc(row.effective)} 生效`)).join('')}</div>
-        ${fuelDates.length === 1 ? `<p class="muted energy-credit">牌價生效日 ${esc(fuelDates[0])}</p>` : ''}`
+        ${fuelDates.length === 1 ? `<p class="muted energy-credit">${marketDateBadge(fuelDates[0], '', { short: true, prefix: '牌價生效 ', previous: '', pill: true })}</p>` : ''}`
         : '<p class="muted">中油牌價暫時無法取得</p>'}
     </section>
-    <section class="energy-power">${stat('台電預估備轉容量率', power?.reserveRate != null ? `${fmt(power.reserveRate)}%` : '—',
+    <section class="energy-power">${stat(`台電預估備轉容量率 ${dataAgeBadge(powerDay, '發布 ')}`, power?.reserveRate != null ? `${fmt(power.reserveRate)}%` : '—',
       [POWER_LIGHT[power?.indicator], Number.isFinite(power?.currentLoad) && `目前用電 ${fmt(power.currentLoad, 1)} 萬瓩`,
         power?.publishTime && `發布 ${esc(power.publishTime)}`, e.retainedFrom?.taipower && '沿用前次資料'].filter(Boolean).join('・'))}</section>`;
 

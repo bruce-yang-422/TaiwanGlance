@@ -49,17 +49,18 @@
       <div class="card-head"><h2>三大法人買賣超（億元）</h2><span class="muted" id="institutionsMeta"></span></div>
       <div id="institutions"></div>
     </article>
+    <article class="card" id="internationalCard" hidden>
+      <div class="card-head"><h2>國際連動</h2><span class="muted" id="internationalMeta"></span></div>
+      <ul class="international-market" id="internationalList"></ul>
+      <p class="muted market-source-notice" id="internationalNote"></p>
+      <p class="muted market-source-notice" id="fredNotice" hidden>This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
+    </article>
     <article class="card"><div class="card-head"><h2>市場溫度計</h2><span class="muted" id="thermoMeta"></span></div>
       <div id="breadthBar"></div>
       <div class="grid thermo" id="thermometer"></div><p id="thermoVerdict" class="verdict"></p></article>
     <article class="card"><div class="card-head"><h2>期貨・台指期、電子期、金融期</h2><span class="muted" id="chipsMeta"></span></div>
       <div id="futuresTable"></div>
       <div class="grid chips" id="chips"></div></article>
-    <article class="card" id="marketDataCard" hidden>
-      <div class="card-head"><h2>市場資料 API</h2></div>
-      <ul id="marketDataList" class="market-api-list"></ul>
-      <p id="fredNotice" class="muted market-api-notice" hidden>This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
-    </article>
   </section>
 
   <section id="news" class="card">
@@ -81,10 +82,17 @@
   <div class="environment-column">
     <section class="card" id="energy">
       <div class="card-head"><h2>能源與原物料・近 30 天趨勢</h2><span class="muted" id="energyMeta"></span></div>
-      <div id="energyGuide" class="energy-guide"></div>
-      <div id="crudeChart"></div>
-      <div class="commodities" id="commodities"></div>
-      <div class="energy-life" id="energyLife"></div>
+      <div class="energy-columns">
+        <div>
+          <div id="energyAi" class="energy-guide" hidden></div>
+          <div id="energyGuide" class="energy-guide"></div>
+          <div id="crudeChart"></div>
+        </div>
+        <div class="energy-history">
+          <div class="commodities" id="commodities"></div>
+          <div class="energy-life" id="energyLife"></div>
+        </div>
+      </div>
     </section>
 
     <section id="weather" class="card weather-card">
@@ -209,7 +217,7 @@
         <li data-source="yahoo-snapshot" hidden><a href="https://finance.yahoo.com/">Yahoo Finance 盤中快照</a></li>
         <li id="marketSource-fugle" hidden><a href="https://developer.fugle.tw/docs/data/http-api/intraday/quote/">富果 Fugle</a></li>
         <li id="marketSource-finnhub" hidden><a href="https://finnhub.io/docs/api/quote">Finnhub</a></li>
-        <li id="marketSource-fred" hidden><a href="https://fred.stlouisfed.org/series/DGS10">FRED 美債殖利率</a></li>
+        <li id="marketSource-fred" hidden><a href="https://fred.stlouisfed.org/series/DGS10">FRED 美債殖利率</a>・<a href="https://fred.stlouisfed.org/series/DTWEXBGS">廣義美元指數</a></li>
       </ul>
     </section>
     <section>

@@ -1,18 +1,18 @@
 import { renderCalendar } from './calendar.js';
-import { renderOverview, renderFinance, renderEnergy, renderWatch } from './finance.js';
+import { renderOverview, renderFinance, renderEnergy, renderInternational, renderWatch } from './finance.js';
 import { renderNews } from './news.js';
 import { renderWeather } from './weather.js';
 import { GUIDE_CACHE_KEY, cancelGuide, isIntraday, renderGuide, renderGuideContext, renderSavedGuide } from './guide.js';
 import { AI_PROVIDERS } from './ai-providers.mjs';
 import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES, cwaTownUrl, loadCwaHourly, validCwaKey } from './cwa-weather.mjs';
 import { SETTINGS_KEY, exportPreferences, importPreferences, loadSettings, saveSettings } from './preferences.mjs';
-import { readMarketSettings, refreshMarketData, showMarketSettings } from './market-data.js';
+import { marketReadings, readMarketSettings, refreshMarketData, showMarketSettings } from './market-data.js';
 import { esc, taipeiNow } from './util.js';
 import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
 const $ = id => document.getElementById(id);
 const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight','guideReminder','guideBody','marketRow','institutionsMeta','institutions',
-  'marketOverviewNote','thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyGuide',
+  'marketOverviewNote','internationalCard','internationalMeta','internationalList','internationalNote','fredNotice','thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyGuide','energyAi',
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow',
   'hourlyChart','weekCards','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
 const optionalSources = $('sources').querySelectorAll('[data-source]');
@@ -63,6 +63,14 @@ let returningFromWorkflow = false;
 dataWorkflow.onclick = () => { returningFromWorkflow = true; };
 const cwaForecasts = new Map();
 let activeCwaKey = '';
+function updateMarketView(id) {
+  const readings = marketReadings();
+  if (id === 'fugle') {
+    if (cache) renderWatch(cache.finance, els, readings.fugle);
+  } else {
+    renderInternational(readings, els);
+  }
+}
 
 function paintWeather({ weatherPlace }, entry) {
   const place = WEATHER_PLACES[weatherPlace];
@@ -133,6 +141,7 @@ function syncGuideSettings(enabled, requestGuide = true) {
   guideCard.hidden = !enabled;
   guideCard.closest('main').classList.toggle('guide-disabled', !enabled);
   if (!enabled) {
+    els.energyAi.hidden = true;
     cancelGuide();
     return;
   }
@@ -155,7 +164,7 @@ async function refresh(force = false) {
   refreshButton.disabled = true;
   refreshButton.textContent = '讀取中…';
   try {
-    refreshMarketData(loadSettings(), force);
+    refreshMarketData(loadSettings(), updateMarketView, force);
     const [finance, news, energy, weather] = await Promise.all(
       ['finance', 'news', 'energy', 'weather'].map(loadJson));
     cache = { finance, news, energy, weather };
@@ -168,6 +177,7 @@ async function refresh(force = false) {
     }
     els.updatedAt.textContent = `資料抓取 ${new Date(finance.fetchedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`;
     renderFinance(finance, els);
+    renderWatch(finance, els, marketReadings().fugle);
     renderEnergy(energy, els);
     renderNews(news, els, finance);
     updateWeather(loadSettings(), force);
@@ -192,7 +202,7 @@ watchForm.elements.group.innerHTML = WATCH_GROUPS.map(group => `<option value="$
 const updateWatch = watch => {
   saveWatch(watch);
   if (cache) {
-    renderWatch(cache.finance, els);
+    renderWatch(cache.finance, els, marketReadings().fugle);
     renderNews(cache.news, els, cache.finance);
   }
 };
@@ -356,7 +366,7 @@ settingsForm.onsubmit = event => {
   if (watchDraft) updateWatch(watchDraft);
   saveSettings(settingsDraft);
   updateWeather(settingsDraft);
-  refreshMarketData(settingsDraft);
+  refreshMarketData(settingsDraft, updateMarketView);
   if (settingsDraft.guideEnabled && guideEnabled && cache) renderGuide(cache, els, { onlyIfEmpty: true });
   syncGuideSettings(settingsDraft.guideEnabled);
 };
@@ -402,7 +412,7 @@ window.addEventListener('storage', event => {
     const settings = loadSettings();
     syncGuideSettings(settings.guideEnabled, false);
     updateWeather(settings);
-    refreshMarketData(settings);
+    refreshMarketData(settings, updateMarketView);
   }
   if (guideEnabled && event.key === GUIDE_CACHE_KEY && event.newValue) renderSavedGuide(els, true);
 });

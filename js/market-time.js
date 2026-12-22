@@ -13,11 +13,19 @@ export function latestCashDay(finance) {
     .map(marketDay).sort().at(-1);
 }
 
-export function marketDateBadge(value, reference = '', { short = false, previous = '最近交易日', prefix = '' } = {}) {
+export function marketDateBadge(value, reference = '', { short = false, previous = '最近交易日', prefix = '', pill = false, late = '前期資料' } = {}) {
   const date = marketDay(value);
   if (!date) return '';
   const earlier = reference && date < reference;
-  const label = earlier ? '前期資料' : date < taipeiDay.format(new Date()) ? previous : '';
+  const label = earlier ? late : date < taipeiDay.format(new Date()) ? previous : '';
   const shown = (short ? date.slice(5) : date).replaceAll('-', '/');
-  return `<span class="market-date${earlier ? ' market-date-earlier' : ''}"><time datetime="${date}">${prefix}${shown}</time>${label ? `<span>${label}</span>` : ''}</span>`;
+  return `<span class="market-date${pill ? ' market-date-pill' : ''}${earlier ? ' market-date-earlier' : ''}"><time datetime="${date}">${prefix}${shown}</time>${label ? `<span>${label}</span>` : ''}</span>`;
+}
+
+export function dataAgeBadge(value, prefix = '資料 ') {
+  const date = marketDay(value);
+  const today = marketDay(new Date());
+  const days = (Date.parse(today) - Date.parse(date)) / 86_400_000;
+  const reference = days > 1 ? today : '';
+  return marketDateBadge(date, reference, { short: true, prefix, pill: true, previous: '', late: `${days} 天前資料` });
 }
