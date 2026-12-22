@@ -6,6 +6,7 @@ import { GUIDE_CACHE_KEY, cancelGuide, isIntraday, renderGuide, renderGuideConte
 import { AI_PROVIDERS } from './ai-providers.mjs';
 import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES, cwaTownUrl, loadCwaHourly, validCwaKey } from './cwa-weather.mjs';
 import { SETTINGS_KEY, exportPreferences, importPreferences, loadSettings, saveSettings } from './preferences.mjs';
+import { readMarketSettings, refreshMarketData, showMarketSettings } from './market-data.js';
 import { esc, taipeiNow } from './util.js';
 import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
@@ -154,6 +155,7 @@ async function refresh(force = false) {
   refreshButton.disabled = true;
   refreshButton.textContent = '讀取中…';
   try {
+    refreshMarketData(loadSettings(), force);
     const [finance, news, energy, weather] = await Promise.all(
       ['finance', 'news', 'energy', 'weather'].map(loadJson));
     cache = { finance, news, energy, weather };
@@ -281,6 +283,7 @@ function showSettings() {
   fields.weatherPlace.value = settingsDraft.weatherPlace;
   fields.cwaApiKey.value = settingsDraft.cwaApiKey;
   fields.cwaApiKey.setCustomValidity('');
+  showMarketSettings(settingsDraft);
   updateGuideSetting();
   showProviderSettings(settingsDraft.provider);
 }
@@ -292,7 +295,7 @@ function readSettingsDraft() {
   saveDraftProfile();
   const key = settingsDraft.cwaApiKey;
   fields.cwaApiKey.setCustomValidity(key && !validCwaKey(key) ? '請輸入以 CWA- 開頭的有效格式授權碼。' : '');
-  return fields.cwaApiKey.reportValidity();
+  return fields.cwaApiKey.reportValidity() && readMarketSettings(settingsDraft);
 }
 
 $('settingsBtn').onclick = () => {
@@ -353,6 +356,7 @@ settingsForm.onsubmit = event => {
   if (watchDraft) updateWatch(watchDraft);
   saveSettings(settingsDraft);
   updateWeather(settingsDraft);
+  refreshMarketData(settingsDraft);
   if (settingsDraft.guideEnabled && guideEnabled && cache) renderGuide(cache, els, { onlyIfEmpty: true });
   syncGuideSettings(settingsDraft.guideEnabled);
 };
@@ -398,6 +402,7 @@ window.addEventListener('storage', event => {
     const settings = loadSettings();
     syncGuideSettings(settings.guideEnabled, false);
     updateWeather(settings);
+    refreshMarketData(settings);
   }
   if (guideEnabled && event.key === GUIDE_CACHE_KEY && event.newValue) renderSavedGuide(els, true);
 });

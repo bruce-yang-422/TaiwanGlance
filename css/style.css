@@ -415,6 +415,11 @@ dialog .guide-setting { display: flex; align-items: center; gap: 8px; cursor: po
 .settings-section p:empty { display: none; }
 .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .weather-places { margin-bottom: 10px; }
+.market-api-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.market-api-list li { border-top: 1px solid var(--border); padding-top: 8px; }
+.market-api-list strong { display: block; }
+.market-api-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-variant-numeric: tabular-nums; }
+.market-api-notice { margin: 10px 0 0; font-size: 12px; }
 .camera-dialog { width: calc(100% - 24px); max-width: min(1520px, calc((100dvh - 96px) * 16 / 9 + 24px)); max-height: calc(100% - 20px); padding: 12px; }
 .camera-dialog-head, .camera-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .camera-dialog-head { justify-content: space-between; margin-bottom: 8px; }

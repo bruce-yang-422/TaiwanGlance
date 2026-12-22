@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from '../js/ai-providers.mjs';
+import { MARKET_PROVIDERS, fetchMarketData, validMarketKey } from '../js/market-providers.mjs';
 import { loadLocalEnv } from './local-env.mjs';
 
 loadLocalEnv();
@@ -13,6 +14,7 @@ const apiKeys = new Map(Object.entries(AI_PROVIDERS).flatMap(([id, config]) => {
   return key && key !== 'sk-proj-.....' ? [[id, key]] : [];
 }));
 const guidePath = '/api/guide';
+const marketPath = '/api/market-data';
 const mimeTypes = {
   html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript',
   json: 'application/json', svg: 'image/svg+xml', webmanifest: 'application/manifest+json',
@@ -24,7 +26,7 @@ function json(response, status, body) {
   response.end(JSON.stringify(body));
 }
 
-async function generateGuide(request, response) {
+async function readLocalJson(request, response, tooLarge) {
   // 只接受同源網頁的請求，避免其他網站透過本機程序使用金鑰。
   if (request.headers.origin !== `http://${request.headers.host}` ||
       request.headers['content-type']?.split(';')[0] !== 'application/json') {
@@ -36,16 +38,21 @@ async function generateGuide(request, response) {
     bytes += chunk.length;
     if (bytes > 64 * 1024) {
       request.resume();
-      return json(response, 413, { error: '導讀資料過長' });
+      return json(response, 413, { error: tooLarge });
     }
     chunks.push(chunk);
   }
-  let input;
   try {
-    input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return { input: JSON.parse(Buffer.concat(chunks).toString('utf8')) };
   } catch {
-    return json(response, 400, { error: '無法讀取導讀資料' });
+    return json(response, 400, { error: '無法讀取 JSON 資料' });
   }
+}
+
+async function generateGuide(request, response) {
+  const payload = await readLocalJson(request, response, '導讀資料過長');
+  if (!payload) return;
+  const { input } = payload;
   const provider = input?.provider ?? DEFAULT_AI_PROVIDER;
   if (typeof provider !== 'string' || !Object.hasOwn(AI_PROVIDERS, provider)) {
     return json(response, 400, { error: '請選擇有官方端點的 AI 服務' });
@@ -80,6 +87,21 @@ async function generateGuide(request, response) {
   json(response, 200, result);
 }
 
+async function readMarketData(request, response) {
+  const payload = await readLocalJson(request, response, '市場資料請求過長');
+  if (!payload) return;
+  const { provider, apiKey = '' } = payload.input ?? {};
+  if (!Object.hasOwn(MARKET_PROVIDERS, provider) || typeof apiKey !== 'string') {
+    return json(response, 400, { error: '請選擇有效的市場資料服務' });
+  }
+  const key = apiKey || process.env[MARKET_PROVIDERS[provider].env]?.trim();
+  if (!validMarketKey(provider, key)) return json(response, 200, { error: 'key' });
+  const controller = new AbortController();
+  response.once('close', () => controller.abort());
+  const result = await fetchMarketData(provider, key, controller.signal);
+  if (!response.destroyed) json(response, 200, result);
+}
+
 const server = createServer(async (request, response) => {
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -90,6 +112,7 @@ const server = createServer(async (request, response) => {
       return json(response, 200, { available: apiKeys.has(DEFAULT_AI_PROVIDER), providers: [...apiKeys.keys()] });
     }
     if (path === guidePath && request.method === 'POST') return await generateGuide(request, response);
+    if (path === marketPath && request.method === 'POST') return await readMarketData(request, response);
     const file = path === '/' ? '/index.html' : path;
     // 靜態預覽僅提供已知網站資源，避免傳送 .env 或工作目錄中的其他檔案。
     if (!siteFiles.test(file) || !['GET', 'HEAD'].includes(request.method)) return json(response, 404, { error: '找不到頁面' });
@@ -101,7 +124,8 @@ const server = createServer(async (request, response) => {
   } catch (error) {
     if (response.destroyed) return;
     if (error.code === 'ENOENT') return json(response, 404, { error: '找不到檔案' });
-    json(response, 502, { error: path === guidePath ? '無法連線到 AI 服務' : '無法讀取本機檔案' });
+    json(response, 502, { error: path === guidePath ? '無法連線到 AI 服務'
+      : path === marketPath ? '無法讀取市場資料' : '無法讀取本機檔案' });
   }
 });
 server.listen(port, '127.0.0.1', () => console.log(`TaiwanGlance 本機預覽 http://127.0.0.1:${port}/`));
