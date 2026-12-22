@@ -13,6 +13,7 @@ build/
 *.key
 
 # scripts/fetch-data.mjs 產生的資料
+/data/local/
 /data/finance.json
 /data/news.json
 /data/energy.json

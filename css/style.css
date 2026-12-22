@@ -136,6 +136,12 @@ mark { padding: 0 3px; border-radius: 3px; background: var(--hl); color: var(--t
 .grid { display: grid; gap: 8px; }
 .market-row { grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); }
 .market-row .stat { padding: 2px 4px; }
+.market-overview .stat .sub { color: var(--muted); }
+.market-overview .stat .sub.up { color: var(--up); }
+.market-overview .stat .sub.down { color: var(--down); }
+.market-current-temp { color: var(--accent); }
+.market-overview-sources { margin: 10px 4px 0; }
+.market-intraday-note { display: block; margin-top: 3px; }
 .stat { min-width: 0; font-variant-numeric: tabular-nums; }
 .stat .label { color: var(--muted); font-size: 12px; }
 .stat .value { font-weight: 800; font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
@@ -158,6 +164,7 @@ mark { padding: 0 3px; border-radius: 3px; background: var(--hl); color: var(--t
   background: linear-gradient(to right, var(--up) var(--advancing), var(--down) var(--advancing));
 }
 .breadth-key { display: flex; justify-content: space-between; margin: 2px 0 10px; }
+.breadth-key > :nth-child(2) { text-align: center; }
 .verdict { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
 .verdict:empty { display: none; }
 
@@ -167,6 +174,8 @@ mark { padding: 0 3px; border-radius: 3px; background: var(--hl); color: var(--t
 .market-table thead th { color: var(--muted); font-size: 12px; }
 .market-table tbody th { font-weight: 500; }
 .market-table td { font-weight: 700; }
+.institution-dates { margin: 8px 0 0; }
+.institution-margin { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .chips { grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); margin-top: 12px; }
 
 .watchlist { grid-column: 1 / -1; }
@@ -222,7 +231,17 @@ input, select {
 .news-list li:last-child { border-bottom: 0; padding-bottom: 1px; }
 .news-list a { font-weight: 650; text-decoration: none; }
 .news-list a:hover { text-decoration: underline; }
-.news-list .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.news-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 3px 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.news-list .meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.news-category { display: inline-block; border: 1px solid var(--border); border-radius: 99px; padding: 0 5px; }
 
 .weather-card {
   --weather-warm: #ffbf2e;

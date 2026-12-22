@@ -9,18 +9,27 @@ watchSymbols.set('0056', { name: '元大高股息', role: '防禦與存股資金
 const stat = (label, value, sub = '', subCls = '') =>
   `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div><div class="sub ${subCls}">${sub}</div></div>`;
 const direction = change => change > 0 ? '<span aria-hidden="true">▲</span> ' : change < 0 ? '<span aria-hidden="true">▼</span> ' : '';
-const percentChange = change => Number.isFinite(change)
-  ? `<span class="market-trend ${cls(change)}">${direction(change)}${signed(change, 1)}%</span>` : '—';
-const changeHtml = (change, base) => {
+const percentChange = (change, digits = 1) => Number.isFinite(change)
+  ? `<span class="market-trend ${cls(change)}">${direction(change)}${signed(change, digits)}%</span>` : '—';
+const changeHtml = (change, base, digits = 2) => {
   if (change == null) return '';
   const p = base ? ` (${signed(change / base * 100)}%)` : '';
-  return `<span class="market-trend ${cls(change)}">${direction(change)}${signed(change)}${p}</span>`;
+  return `<span class="market-trend ${cls(change)}">${direction(change)}${signed(change, digits)}${p}</span>`;
 };
+const dateLabel = date => /^\d{4}-?\d{2}-?\d{2}$/.test(date ?? '') ? energyDate(date) : '';
+const formatUpdate = date => {
+  const value = new Date(date);
+  return Number.isFinite(value.getTime()) && date
+    ? value.toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(5, 16).replace('-', '/') : '';
+};
+const fxLabel = value => dateLabel(value) || formatUpdate(value);
 const snapshotTime = quote => {
   if (!quote?.time) return '';
-  if (quote.date) return `${quote.date} ${quote.time}`;
+  if (quote.date) return `${dateLabel(quote.date)} ${quote.time}`;
   return new Date(quote.time).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' });
 };
+const returnPercent = quote => Number.isFinite(quote?.change) && quote.close - quote.change > 0
+  ? quote.change / (quote.close - quote.change) * 100 : null;
 
 export function renderOverview({ finance: f, energy, weather }, els) {
   const taiex = f.taiexHistory?.at(-1), tpex = f.tpexHistory?.at(-1);
@@ -29,21 +38,39 @@ export function renderOverview({ finance: f, energy, weather }, els) {
   const current = currentWeather(weather);
   const wti = (energy.crude || []).filter(row => Number.isFinite(row.wti));
   const latestWti = wti.at(-1);
-  const crudeChange = wti.length > 1 ? (latestWti.wti / wti[0].wti - 1) * 100 : null;
+  const crudeChange = wti.length > 1 ? latestWti.wti - wti.at(-2).wti : null;
   const fxSource = f.fx?.source === '中央銀行'
     ? '<a href="https://data.gov.tw/dataset/7232">中央銀行</a>'
     : f.fx ? '<a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a>' : '';
+  const crosses = [
+    Number.isFinite(f.fx?.jpyTwd) && `日圓 ${fmt(f.fx.jpyTwd, 4)}`,
+    Number.isFinite(f.fx?.cnyTwd) && `人民幣 ${fmt(f.fx.cnyTwd, 3)}`,
+  ].filter(Boolean).join('・');
+  const fxTime = dateLabel(f.fx?.updated) || formatUpdate(f.fx?.updated);
+  const oilSub = [changeHtml(crudeChange), Number.isFinite(latestWti?.brent) && `布蘭特 $${fmt(latestWti.brent)}`]
+    .filter(Boolean).join('・');
+  const weatherSub = [
+    Number.isFinite(current.apparentTemperature) && `體感 ${fmt(current.apparentTemperature, 0)}°`,
+    Number.isFinite(current.humidity) && `濕度 ${fmt(current.humidity, 0)}%`,
+  ].filter(Boolean).join('・');
   els.marketRow.innerHTML = [
-    stat(`加權指數 ${taiex?.date ?? ''}`, fmt(taiex?.close), changeHtml(taiex?.change, taiex?.close - taiex?.change)),
-    stat(`櫃買指數 ${tpex?.date ?? ''}`, fmt(tpex?.close),
-      [changeHtml(tpex?.change, tpex?.close - tpex?.change), f.retainedFrom?.tpexHistory && '沿用前次資料'].filter(Boolean).join('<br>')),
-    stat(`台指期${f.futures?.night ? '夜盤' : '日盤'} ${esc(futures?.date)}`, fmt(futures?.last, 0), changeHtml(futures?.change, futures?.last - futures?.change)),
-    stat('美元／台幣', fmt(f.fx?.usdTwd, 3), [esc(f.fx?.updated), fxSource].filter(Boolean).join('<br>')),
-    stat(`WTI 原油 ${esc(latestWti?.date)}`, latestWti ? `$${fmt(latestWti.wti)}` : '—',
-      crudeChange != null ? `近 30 天 ${signed(crudeChange)}%` : '', cls(crudeChange)),
-    stat(`${current.icon} 泰山區`, Number.isFinite(current.temperature) ? `${fmt(current.temperature, 0)}°C` : '—', current.description),
-    intra?.price ? stat('盤中加權（快照）', fmt(intra.price), [changeHtml(intra.prevClose ? intra.price - intra.prevClose : null, intra.prevClose), esc(snapshotTime(intra)), esc(f.intraday.source)].filter(Boolean).join('<br>')) : '',
+    stat(`加權指數 ${dateLabel(taiex?.date)}`, fmt(taiex?.close, 0), changeHtml(taiex?.change, taiex?.close - taiex?.change, 0)),
+    stat(`櫃買指數 ${dateLabel(tpex?.date)}`, fmt(tpex?.close),
+      [changeHtml(tpex?.change, tpex?.close - tpex?.change), f.retainedFrom?.tpexHistory && '沿用前次資料'].filter(Boolean).join('・')),
+    stat(`台指期${f.futures?.night ? '夜盤' : '日盤'} ${dateLabel(futures?.date)}`, fmt(futures?.last, 0), changeHtml(futures?.change, futures?.last - futures?.change, 0)),
+    stat('美元／台幣', fmt(f.fx?.usdTwd, 3), crosses || (fxTime ? `匯率資料 ${fxTime}` : '')),
+    stat(`原油 WTI ${dateLabel(latestWti?.date)}`, latestWti ? `$${fmt(latestWti.wti)}` : '—', oilSub, cls(crudeChange)),
+    stat(`${current.icon} 新北市泰山區 ${esc(current.description === '—' ? '' : current.description)}`,
+      Number.isFinite(current.temperature) ? `<span class="market-current-temp">${fmt(current.temperature, 0)}°C</span>` : '—', weatherSub),
   ].join('');
+  const intradayNote = intra?.price ? [
+    `盤中加權（快照） ${fmt(intra.price)}`, changeHtml(intra.prevClose ? intra.price - intra.prevClose : null, intra.prevClose),
+    esc(snapshotTime(intra)), esc(f.intraday.source),
+  ].filter(Boolean).join('・') : '';
+  els.marketOverviewSources.innerHTML = [
+    `指數與期貨為已公布行情。來源 證交所、櫃買中心、期交所、能源署${fxSource ? '、' + fxSource : ''}。`,
+    intradayNote && `<span class="market-intraday-note">${intradayNote}</span>`,
+  ].filter(Boolean).join('');
 }
 
 export function renderFinance(f, els) {
@@ -54,28 +81,54 @@ export function renderFinance(f, els) {
   const previousValues = hist.slice(0, -1).filter(r => r.value > 0).slice(-20);
   const avg20 = previousValues.length === 20 ? previousValues.reduce((sum, r) => sum + r.value, 0) / 20 : null;
   const volRatio = taiex?.value && avg20 ? taiex.value / avg20 : null;
-  const tsmc = f.stocks?.watch?.['2330'];
-  // 台積電貢獻估算：權重約 35%（估算值，面板標示估算）
-  const tsmcBase = tsmc?.close - tsmc?.change;
-  const tsmcContrib = tsmcBase > 0 && tsmc.change != null && taiex && taiex.date === f.stocks?.date
-    ? (tsmc.change / tsmcBase) * taiex.close * 0.35 : null;
+  const largeCap = returnPercent(f.stocks?.watch?.['0050']);
+  const midCap = returnPercent(f.stocks?.watch?.['0051']);
+  const spread = largeCap != null && midCap != null ? largeCap - midCap : null;
+  const spreadNote = spread > 0 ? '大型股相對強勢' : spread < 0 ? '中型股相對強勢' : '兩檔漲跌幅相近';
+  const night = futures.night;
+  const nightDate = dateLabel(night?.date);
+  const closingIndex = nightDate ? hist.findLast(row => dateLabel(row.date) === nightDate) : null;
+  const closingSpread = night?.last != null && closingIndex?.close != null ? night.last - closingIndex.close : null;
+  const margin = f.margin;
+  const marginAmount = margin?.marginAmount != null && margin?.marginAmountChange != null;
+  const marginChange = marginAmount ? margin.marginAmountChange / 1e8 : margin?.marginChange;
+  const marginBalance = marginAmount ? margin.marginAmount / 1e8 : margin?.marginLots;
+  const marginUnit = marginAmount ? '億元' : '張';
+  const shortDate = dateLabel(f.stocks?.date).slice(5);
   const advancingOrDeclining = (b.up ?? 0) + (b.down ?? 0);
   const breadthRatio = advancingOrDeclining ? b.up / advancingOrDeclining : null;
+  const breadthNote = breadthRatio == null ? '' :
+    breadthRatio > 0.65 ? '多數上市股票上漲' : breadthRatio < 0.35 ? '多數上市股票下跌' : '漲跌家數接近';
   els.breadthBar.innerHTML = breadthRatio == null ? '' : `
     <div class="breadth-track" style="--advancing:${breadthRatio * 100}%"></div>
-    <div class="breadth-key muted"><span>上漲 ${fmt(breadthRatio * 100, 0)}%</span><span>下跌 ${fmt((1 - breadthRatio) * 100, 0)}%</span></div>`;
-  els.thermoMeta.textContent = f.stocks?.date ? `數據日期 ${f.stocks.date} 收盤` : '';
+    <div class="breadth-key muted"><span>上漲 ${fmt(breadthRatio * 100, 0)}%</span>
+      <span>${dateLabel(b.date ?? f.stocks?.date)} 收盤</span><span>下跌 ${fmt((1 - breadthRatio) * 100, 0)}%</span></div>`;
+  els.thermoMeta.textContent = [
+    '證交所・期交所',
+    formatUpdate(f.fetchedAt) && `更新 ${formatUpdate(f.fetchedAt)}`,
+  ].filter(Boolean).join('・');
   els.thermometer.innerHTML = [
-    stat('上漲／下跌家數', `${fmt(b.up, 0)} / ${fmt(b.down, 0)}`, `平盤 ${fmt(b.flat, 0)} 家`),
+    stat(f.stockBreadth ? '漲跌家數（上市股票）' : '漲跌家數', `<span class="${cls((b.up ?? 0) - (b.down ?? 0))}">${fmt(b.up, 0)} 漲 / ${fmt(b.down, 0)} 跌</span>`, breadthNote),
     stat('漲停／跌停家數', `${fmt(b.limitUp, 0)} / ${fmt(b.limitDown, 0)}`, f.stockBreadth ? '證交所上市股票統計' : '漲跌幅 ≥9.5% 估算'),
-    stat('成交值 vs 20 日均量', volRatio ? `${fmt(volRatio)} 倍` : '—', taiex?.value ? `${fmt(taiex.value / 1e8, 0)} 億元` : ''),
-    stat('台積電貢獻（估算）', tsmcContrib != null ? `${signed(tsmcContrib, 0)} 點` : '—',
-      tsmcContrib != null && taiex?.change ? `約佔大盤漲跌 ${fmt(Math.abs(tsmcContrib / taiex.change * 100), 0)}%` : ''),
+    stat('成交金額 vs 近 20 日均量',
+      taiex?.value ? `${fmt(taiex.value / 1e8, 0)} 億${volRatio != null ? `（${fmt(volRatio)} 倍）` : ''}` : '—',
+      volRatio != null ? `${dateLabel(taiex.date)}・${volRatio > 1.15 ? '量能高於近 20 日平均' : volRatio < 0.85 ? '量能低於近 20 日平均' : '量能接近近 20 日平均'}`
+        : taiex?.value ? '近 20 日成交資料不足' : ''),
+    stat('0050 vs 0051 漲跌差距', spread != null ? `<span class="${cls(spread)}">${signed(spread)} 個百分點</span>` : '—',
+      spread == null ? '等候兩檔 ETF 的同日收盤資料' : `0050 ${signed(largeCap)}%・0051 ${signed(midCap)}%（${shortDate} 資料）・${spreadNote}`),
+    stat('外資台指期淨部位',
+      f.foreignFutures?.netOI != null ? `<span class="${cls(f.foreignFutures.netOI)}">${signed(f.foreignFutures.netOI, 0)} 口</span>` : '—',
+      f.foreignFutures?.netOI != null ? `${f.foreignFutures.netOI < 0 ? '淨空單' : f.foreignFutures.netOI > 0 ? '淨多單' : '淨部位持平'}・${dateLabel(f.foreignFutures.date)}` : ''),
+    stat('Put/Call 未平倉比', f.putCall?.oiRatio != null ? `${fmt(f.putCall.oiRatio, 0)}%` : '—',
+      f.putCall?.oiRatio != null ? `賣權／買權未平倉口數比・${dateLabel(f.putCall.date)}` : ''),
+    stat('台指期夜盤與加權收盤差距', closingSpread != null ? `<span class="${cls(closingSpread)}">${signed(closingSpread, 0)} 點</span>` : '—',
+      closingSpread != null ? `${dateLabel(night.date)} 台指期夜盤與加權指數收盤比較` : '等候同一交易日的兩筆行情'),
+    stat('美元／台幣', fmt(f.fx?.usdTwd, 3), [esc(f.fx?.source), fxLabel(f.fx?.updated)].filter(Boolean).join('・')),
+    stat(marginAmount ? '融資餘額增減' : '融資張數增減',
+      marginChange != null ? `<span class="${cls(marginChange)}">${signed(marginChange, marginAmount ? 1 : 0)} ${marginUnit}</span>（餘額 ${fmt(marginBalance, 0)} ${marginUnit}）` : '—',
+      dateLabel(margin?.date)),
   ].join('');
-  els.thermoVerdict.textContent = breadthRatio == null ? '' :
-    breadthRatio > 0.65 ? '判讀：普漲格局，多數股票上漲。' :
-    breadthRatio < 0.35 ? '判讀：普跌格局，多數股票下跌。' :
-    '判讀：漲跌家數接近，指數表現主要由權值股決定，需對照台積電貢獻。';
+  els.thermoVerdict.textContent = '0050 追蹤大型股，0051 追蹤中型股。同日漲跌差距可用來觀察走勢有沒有擴及中型股。';
 
   // 法人與籌碼
   const inst = f.institutional;
@@ -94,30 +147,41 @@ export function renderFinance(f, els) {
   const sameDate = Boolean(inst?.date && dateOf(inst) === dateOf(otc));
   const formatNet = value => `<td class="${cls(value)}">${value == null ? '—' : signed(value / 1e8, 1)}</td>`;
   els.institutionsMeta.textContent = [
-    inst?.date && `上市 ${inst.date}`,
-    otc?.date && `上櫃 ${otc.date}`,
+    inst && otc ? '證交所・櫃買中心' : inst ? '證交所' : otc ? '櫃買中心' : '',
+    formatUpdate(f.fetchedAt) && `更新 ${formatUpdate(f.fetchedAt)}`,
   ].filter(Boolean).join('・');
   els.institutions.innerHTML = inst?.rows?.length || otc?.rows?.length ? `
     <table class="market-table"><thead><tr><th scope="col">法人</th><th scope="col">上市</th><th scope="col">上櫃</th><th scope="col">合計</th></tr></thead>
       <tbody>${institutions.map(([label, listed, overTheCounter]) => `<tr><th scope="row">${label}</th>
         ${formatNet(listed)}${formatNet(overTheCounter)}${formatNet(sameDate && listed != null && overTheCounter != null ? listed + overTheCounter : null)}</tr>`).join('')}</tbody>
     </table>` : '<p class="muted">目前無三大法人買賣超資料</p>';
+  const dates = [inst?.date && `上市 ${dateLabel(inst.date)}`, otc?.date && `上櫃 ${dateLabel(otc.date)}`].filter(Boolean);
+  if (dates.length) {
+    els.institutions.insertAdjacentHTML('beforeend', `<p class="muted institution-dates">${dates.join('・')}${inst && otc && !sameDate ? '・交易日不同，合計留空' : ''}</p>`);
+  }
   if (!inst?.rows?.length) {
     els.institutions.insertAdjacentHTML('beforeend', '<p class="muted"><a href="https://www.twse.com.tw/zh/trading/foreign/bfi82u.html">上市三大法人買賣金額原表</a></p>');
   }
+  if (marginBalance != null) {
+    const changeText = marginChange != null ? `<b class="${cls(marginChange)}">${direction(marginChange)}${signed(marginChange, marginAmount ? 1 : 0)} ${marginUnit}</b>` : '';
+    els.institutions.insertAdjacentHTML('beforeend', `<p class="institution-margin">
+      上市${marginAmount ? '融資餘額' : '融資張數'} <strong>${fmt(marginBalance, 0)} ${marginUnit}</strong>
+      ${changeText}<span class="muted">${margin.shortLots != null ? `・融券 ${fmt(margin.shortLots, 0)} 張` : ''}${margin.date ? `・${dateLabel(margin.date)}` : ''}</span>
+    </p>`);
+  }
   const sessions = quote => quote?.last == null ? '—'
-    : `${fmt(quote.last)} ${changeHtml(quote.change, quote.last - quote.change)}`;
+    : `${fmt(quote.last)} ${percentChange(returnPercent({ close: quote.last, change: quote.change }), 2)}`;
   const contracts = futures.contracts ?? { TX: futures };
   els.futuresTable.innerHTML = `
     <table class="market-table"><thead><tr><th scope="col">契約</th><th scope="col">日盤</th><th scope="col">夜盤</th></tr></thead>
       <tbody>${Object.entries({ TX: '台指期', TE: '電子期', TF: '金融期' }).filter(([code]) => contracts[code]?.day || contracts[code]?.night)
         .map(([code, label]) => `<tr><th scope="row">${label}</th><td>${sessions(contracts[code].day)}</td><td>${sessions(contracts[code].night)}</td></tr>`).join('') || '<tr><td colspan="3">目前無期貨行情</td></tr>'}</tbody>
     </table>`;
-  els.chipsMeta.textContent = f.foreignFutures?.date ? `期交所・${f.foreignFutures.date}` : '';
+  els.chipsMeta.textContent = ['期交所', formatUpdate(f.fetchedAt) && `更新 ${formatUpdate(f.fetchedAt)}`].filter(Boolean).join('・');
   els.chips.innerHTML = [
-    stat('融資餘額增減', f.margin ? `${signed(f.margin.marginChange, 0)} 張` : '—', f.margin ? `餘額 ${fmt(f.margin.marginLots, 0)} 張` : ''),
-    stat('外資期貨淨未平倉', f.foreignFutures ? `${signed(f.foreignFutures.netOI, 0)} 口` : '—', f.foreignFutures?.date ?? ''),
-    stat('Put/Call 未平倉比', f.putCall ? `${fmt(f.putCall.oiRatio)}%` : '—', f.putCall?.date ?? ''),
+    stat('外資台指期淨未平倉', f.foreignFutures?.netOI != null ? `${signed(f.foreignFutures.netOI, 0)} 口` : '—', dateLabel(f.foreignFutures?.date)),
+    stat('Put/Call 未平倉比', f.putCall?.oiRatio != null ? `${fmt(f.putCall.oiRatio)}%` : '—',
+      [f.putCall?.volumeRatio != null && `成交量比 ${fmt(f.putCall.volumeRatio)}%`, dateLabel(f.putCall?.date)].filter(Boolean).join('・')),
   ].join('');
 
   renderWatch(f, els);

@@ -8,12 +8,15 @@ import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
 const $ = id => document.getElementById(id);
 const els = Object.fromEntries(['guideTitle','guideMeta','guideBody','marketRow','institutionsMeta','institutions',
-  'thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyGuide',
+  'marketOverviewSources','thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyGuide',
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow',
   'hourlyChart','weekCards','weatherSource','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
 
+const localPreview = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 async function loadJson(name) {
-  const r = await fetch(`data/${name}.json`, { cache: 'no-cache' });
+  const options = { cache: 'no-cache' };
+  let r = await fetch(`data/${localPreview ? 'local/' : ''}${name}.json`, options);
+  if (localPreview && r.status === 404) r = await fetch(`data/${name}.json`, options);
   if (!r.ok) throw new Error(`無法讀取 data/${name}.json（${r.status}）`);
   return r.json();
 }
