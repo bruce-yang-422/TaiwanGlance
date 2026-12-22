@@ -1,4 +1,4 @@
-import { esc, fmt } from './util.js';
+import { apiSourceBadge, esc, fmt } from './util.js';
 import { renderTemperatureChart, temperatureColor } from './weather-chart.js';
 
 // WMO weather_code -> 圖示與中文
@@ -56,10 +56,12 @@ export function currentWeather({ forecast }, stamp = taipeiStamp()) {
       [icon, description] = conditions(forecast.daily, day);
     }
   }
+  const temperature = hasReading ? reading.temperature : hourly?.temperature_2m?.[index];
   return {
     icon, description, hasReading,
     time: hasReading ? reading.time : hourly?.time?.[index],
-    temperature: hasReading ? reading.temperature : hourly?.temperature_2m?.[index],
+    temperature,
+    fromCwaApi: !hasReading && Number.isFinite(temperature) && hourly?.source === 'cwa-opendata',
     apparentTemperature: hasReading ? reading.apparentTemperature : hourly?.apparent_temperature?.[index],
     humidity: hasReading ? reading.humidity : hourly?.relative_humidity_2m?.[index],
     hourlyRain: hasReading ? reading.hourlyRain : null,
@@ -101,13 +103,10 @@ export function renderWeather(w, els) {
   const now = taipeiStamp();
   const dateToday = now.slice(0, 10);
   const currentHour = now.slice(0, 13) + ':00';
-  const api = f?.hourly?.source === 'cwa-opendata';
-  const update = formatTaipei(f?.hourly?.fetchedAt ?? w.fetchedAt).slice(5);
-  els.weatherMeta.textContent = [api && '逐時 CWA API', update && `更新 ${update}`].filter(Boolean).join('・');
   renderAirQuality(w, currentHour, els);
   renderEarthquakes(w.earthquakes, els);
 
-  const { icon, description, temperature, apparentTemperature, humidity, hourlyRain, hasReading, time } = currentWeather(w, now);
+  const { icon, description, temperature, apparentTemperature, humidity, hourlyRain, hasReading, fromCwaApi, time } = currentWeather(w, now);
   const daily = f?.daily;
   const dayIndex = daily?.time?.indexOf(dateToday) ?? -1;
   const sun = f?.current?.time?.startsWith(dateToday)
@@ -120,7 +119,8 @@ export function renderWeather(w, els) {
       Number.isFinite(hourlyRain) && hourlyRain > 0 && `時雨量 ${fmt(hourlyRain, 1)} mm`,
     ].filter(Boolean).join('・');
     els.weatherNow.innerHTML = `<div class="weather-place"><strong>${esc(w.placeName ?? '新北市泰山區')}</strong>
-      <time datetime="${esc(time)}+08:00">${hasReading ? '' : '預報 '}${formatLocal(time)}</time></div>
+      <time datetime="${esc(time)}+08:00">${hasReading ? '' : '預報 '}${formatLocal(time)}</time>
+      ${fromCwaApi ? apiSourceBadge('中央氣象署 CWA', '預報氣溫') : ''}</div>
       <div class="weather-reading">${weatherSymbol(icon)}
         <b class="weather-current-temp" style="color:${temperatureColor(temperature)}">${degrees(temperature)}C</b>
         <div class="weather-details"><strong>${esc(description)}</strong><div>${details}</div>
@@ -140,6 +140,12 @@ export function renderWeather(w, els) {
       apparent: hourly.apparent_temperature?.[index],
     }] : [];
   }) ?? [];
+  const hasApiForecast = hourly?.source === 'cwa-opendata' && slots.some(slot => Number.isFinite(slot.temperature));
+  const update = formatTaipei((hasApiForecast ? hourly.fetchedAt : null) ?? w.fetchedAt).slice(5);
+  els.weatherMeta.innerHTML = [
+    hasApiForecast && `<span class="api-source-label">${apiSourceBadge('中央氣象署 CWA', '逐時預報')}逐時 CWA API</span>`,
+    update && `更新 ${update}`,
+  ].filter(Boolean).join('・');
   const dailyDescription = dayIndex >= 0 ? conditions(daily, dayIndex)[1] : '—';
   const change = slots.at(-1)?.temperature - slots[0]?.temperature;
   const trend = change < -1 ? '，接下來氣溫下降' : change > 1 ? '，接下來氣溫回升' : '';

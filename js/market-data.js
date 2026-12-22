@@ -1,5 +1,5 @@
 import { MARKET_PROVIDERS, fetchMarketData, validMarketKey } from './market-providers.mjs';
-import { cls, fmt, signed } from './util.js';
+import { apiSourceBadge, cls, fmt, signed } from './util.js';
 
 const formSection = document.getElementById('marketSettings');
 const fields = document.getElementById('marketProviderSettings');
@@ -86,6 +86,7 @@ function showReading(row, { data, error }) {
     ? new Date(data.date).toLocaleString('sv-SE', {timeZone:'Asia/Taipei'}).slice(0, 16).replaceAll('-', '/') + '（台北）'
     : (id === 'fred' ? '觀測日 ' : '交易日 ') + data.date.replaceAll('-', '/');
   reading.replaceChildren(value);
+  reading.insertAdjacentHTML('beforeend', apiSourceBadge(row.provider.name));
   if (Number.isFinite(data.percent)) {
     const trend = document.createElement('span');
     trend.className = cls(data.percent);

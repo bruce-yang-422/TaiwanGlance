@@ -9,6 +9,7 @@
   --up: #f04438;
   --down: #2db782;
   --accent: #f9bd36;
+  --api-source: #7ec8f5;
   --hl: #735321;
   --radius: 12px;
   --page-max: clamp(1100px, 84vw, 1480px);
@@ -27,6 +28,7 @@
     --border: #dce2e8;
     --up: #b8211b;
     --down: #157349;
+    --api-source: #1c608a;
     --hl: #ffe5aa;
   }
 }
@@ -132,6 +134,20 @@ main.guide-disabled {
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
 .card h2 { font-size: 15px; margin: 0 0 8px; }
 .card h3 { font-size: 13px; margin: 10px 0 5px; }
+.api-source-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--api-source);
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1;
+  vertical-align: middle;
+}
+.api-source-label { display: inline-flex; align-items: center; gap: 4px; }
 .muted { color: var(--muted); font-size: 12px; }
 .up { color: var(--up); }
 .down { color: var(--down); }
@@ -419,6 +435,7 @@ dialog .guide-setting { display: flex; align-items: center; gap: 8px; cursor: po
 .market-api-list li { border-top: 1px solid var(--border); padding-top: 8px; }
 .market-api-list strong { display: block; }
 .market-api-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-variant-numeric: tabular-nums; }
+.market-api-reading .api-source-badge { align-self: center; }
 .market-api-notice { margin: 10px 0 0; font-size: 12px; }
 .camera-dialog { width: calc(100% - 24px); max-width: min(1520px, calc((100dvh - 96px) * 16 / 9 + 24px)); max-height: calc(100% - 20px); padding: 12px; }
 .camera-dialog-head, .camera-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }

@@ -1,4 +1,4 @@
-import { fmt, signed, cls, esc, lineChart, sparkline } from './util.js';
+import { apiSourceBadge, fmt, signed, cls, esc, lineChart, sparkline } from './util.js';
 import { currentWeather } from './weather.js';
 import { latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
@@ -60,6 +60,7 @@ export function renderOverview({ finance: f, energy, weather }, els) {
     Number.isFinite(current.apparentTemperature) && `體感 ${fmt(current.apparentTemperature, 0)}°`,
     Number.isFinite(current.humidity) && `濕度 ${fmt(current.humidity, 0)}%`,
   ].filter(Boolean).join('・');
+  const weatherBadge = current.fromCwaApi ? apiSourceBadge('中央氣象署 CWA', '預報氣溫') : '';
   els.marketRow.innerHTML = [
     stat(`加權指數 ${marketDateBadge(taiex?.date, cashDay)}`, fmt(taiex?.close, 0), changeHtml(taiex?.change, taiex?.close - taiex?.change, 0)),
     stat(`櫃買指數 ${marketDateBadge(tpex?.date, cashDay)}`, fmt(tpex?.close),
@@ -69,7 +70,7 @@ export function renderOverview({ finance: f, energy, weather }, els) {
     stat(`美元／台幣 ${marketDateBadge(f.fx?.updated, '', { previous: '上次公布' })}`, fmt(f.fx?.usdTwd, 3), crosses || (fxTime ? `匯率資料 ${fxTime}` : '')),
     stat(`原油 WTI ${marketDateBadge(latestWti?.date, '', { previous: '上次公布' })}`, latestWti ? `$${fmt(latestWti.wti)}` : '—', oilSub, cls(crudeChange)),
     stat(`${current.icon} ${esc(weather.placeName ?? '新北市泰山區')} ${esc(current.description === '—' ? '' : current.description)} ${marketDateBadge(current.time, '', { previous: '較早資料' })}`,
-      Number.isFinite(current.temperature) ? `<span class="market-current-temp">${fmt(current.temperature, 0)}°C</span>` : '—', weatherSub),
+      Number.isFinite(current.temperature) ? `<span class="market-current-temp">${fmt(current.temperature, 0)}°C</span> ${weatherBadge}` : '—', weatherSub),
   ].join('');
   const intradayNote = intra?.price ? [
     `盤中加權（快照） ${fmt(intra.price)}`, changeHtml(intra.prevClose ? intra.price - intra.prevClose : null, intra.prevClose),
