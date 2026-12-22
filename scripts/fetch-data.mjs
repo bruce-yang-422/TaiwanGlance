@@ -297,19 +297,37 @@ async function energy() {
     const j = await get('https://service.taipower.com.tw/data/opendata/apply/file/d006020/001.json', 'json', true);
     const r = j.records?.find(record => num(record.fore_peak_resv_rate) != null);
     if (!r) throw new Error('查無台電備轉容量率');
-    return { reserveRate: num(r.fore_peak_resv_rate), indicator: r.fore_peak_resv_indicator, publishTime: r.publish_time };
+    const current = j.records.find(record => num(record.curr_load) != null);
+    return {
+      reserveRate: num(r.fore_peak_resv_rate), indicator: r.fore_peak_resv_indicator,
+      publishTime: r.publish_time, currentLoad: num(current?.curr_load),
+    };
   });
   return out;
 }
 
+async function earthquakes() {
+  // USGS 過去一週公開快訊，擷取台灣本島及周邊海域範圍內的地震。
+  const feed = await get('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson');
+  const events = feed.features.filter(({ properties, geometry }) => {
+    const [longitude, latitude] = geometry?.coordinates ?? [];
+    return properties?.type === 'earthquake' && properties.mag >= 3.5 &&
+      longitude >= 118 && longitude <= 124 && latitude >= 21 && latitude <= 26.5;
+  });
+  const event = events.sort((a, b) => b.properties.time - a.properties.time)[0];
+  return { count: events.length, latest: event && { id: event.id, time: event.properties.time, magnitude: event.properties.mag } };
+}
+
 async function weather() {
-  const [weather, air] = await Promise.all([
+  const [weather, air, seismic] = await Promise.all([
     loadCwaWeather(get, now),
     get('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=25.06&longitude=121.42&hourly=us_aqi,pm2_5,pm10&timezone=Asia%2FTaipei')
       .then(aqi => ({ aqi }), error => ({ error })),
+    earthquakes().then(earthquakes => ({ earthquakes }), error => ({ error })),
   ]);
   if (air.error) weather.errors.push(`aqi: ${air.error.message}`);
-  return { fetchedAt: now.toISOString(), ...weather, aqi: air.aqi };
+  if (seismic.error) weather.errors.push(`earthquakes: ${seismic.error.message}`);
+  return { fetchedAt: now.toISOString(), ...weather, aqi: air.aqi, earthquakes: seismic.earthquakes };
 }
 
 // 公開部署只讀 dist/data，避免把倉庫裡的個人版快照混入 Pages。

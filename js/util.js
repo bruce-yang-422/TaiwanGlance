@@ -11,37 +11,49 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 export const taipeiNow = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
 
 // 多線曲線圖（時間顆粒用曲線，不用卡片）
-export function lineChart(series, { width = 720, height = 200, unit = '' } = {}) {
+export function lineChart(series, { width = 720, height = 200, unit = '', highlightRange = false, compact = false } = {}) {
   const all = series.flatMap(s => s.points.map(p => p.y)).filter(Number.isFinite);
   if (!all.length) return '<p class="muted">無資料</p>';
   const min = Math.min(...all), max = Math.max(...all), pad = (max - min) * 0.08 || 1;
   const [lo, hi] = [min - pad, max + pad];
   const n = Math.max(...series.map(s => s.points.length));
-  const X = i => 44 + i / Math.max(n - 1, 1) * (width - 56);
-  const Y = v => 12 + (hi - v) / (hi - lo) * (height - 40);
+  const left = compact ? 5 : 44, right = width - (compact ? 5 : 12);
+  const bottom = height - (compact ? 4 : 26);
+  const X = i => left + i / Math.max(n - 1, 1) * (right - left);
+  const Y = v => 12 + (hi - v) / (hi - lo) * (bottom - 12);
   const lines = series.map(s => {
     const commands = [];
+    const plotted = [];
     let last = -1;
     s.points.forEach((point, index) => {
       if (!Number.isFinite(point.y)) return;
       const command = last >= 0 && last === index - 1 ? 'L' : 'M';
       commands.push(`${command}${X(index)},${Y(point.y)}`);
+      plotted.push({ index, value: point.y });
       last = index;
     });
     if (last < 0) return '';
-    const latest = s.points[last].y;
-    return `<path d="${commands.join(' ')}" fill="none" stroke="${s.color}" stroke-width="2"${s.dashed ? ' stroke-dasharray="4 4"' : ''}/>
-      <text x="${X(last) - 4}" y="${Y(latest) - 6}" text-anchor="end" fill="${s.color}">${esc(s.label)} ${fmt(latest)}${unit}</text>`;
+    const path = commands.join(' ');
+    const rangePoints = highlightRange ? [...new Set([
+      plotted.reduce((lowest, point) => point.value < lowest.value ? point : lowest),
+      plotted.reduce((highest, point) => point.value > highest.value ? point : highest),
+    ])].map(point => `<circle cx="${X(point.index)}" cy="${Y(point.value)}" r="${compact ? 3 : 4}" fill="var(--card)" stroke="${s.color}" stroke-width="2">
+        <title>${esc(s.points[point.index].x)}：${fmt(point.value)}${unit}</title></circle>`).join('') : '';
+    const filledArea = compact && plotted.length === s.points.length
+      ? `<path d="${path} L${X(last)},${bottom} L${left},${bottom} Z" fill="${s.color}" opacity=".14"/>` : '';
+    const endLabel = highlightRange ? '' : `<text x="${X(last) - 4}" y="${Y(s.points[last].y) - 6}" text-anchor="end" fill="${s.color}">${esc(s.label)} ${fmt(s.points[last].y)}${unit}</text>`;
+    return `${filledArea}<path d="${path}" fill="none" stroke="${s.color}" stroke-width="2"/>${rangePoints}${endLabel}`;
   }).join('');
   const labels = series[0].points;
   const chartLabel = series.map(s => s.label).filter(Boolean).join('、') || '數據';
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(chartLabel)}趨勢">
-    <text x="2" y="${Y(max) + 3}">${fmt(max)}</text><text x="2" y="${Y(min) + 3}">${fmt(min)}</text>
-    ${lines}
-    <text x="44" y="${height - 4}">${esc(labels[0]?.x ?? '')}</text>
-    <text x="${width - 12}" y="${height - 4}" text-anchor="end">${esc(labels[labels.length - 1]?.x ?? '')}</text>
-  </svg>`;
+  const ticks = highlightRange ? [...new Set([max, (min + max) / 2, min])] : [max, min];
+  const grid = compact ? '' : ticks.map(value =>
+    (highlightRange ? `<line x1="${left}" x2="${right}" y1="${Y(value)}" y2="${Y(value)}" stroke="var(--border)"/>` : '') +
+    `<text x="2" y="${Y(value) + 3}">${fmt(value, highlightRange ? 0 : 2)}</text>`).join('');
+  const dates = compact ? '' : `<text x="${left}" y="${height - 4}">${esc(labels[0]?.x ?? '')}</text>
+    <text x="${right}" y="${height - 4}" text-anchor="end">${esc(labels.at(-1)?.x ?? '')}</text>`;
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(chartLabel)}趨勢">${grid}${lines}${dates}</svg>`;
 }
-export function sparkline(points, color = '#f5b942') {
-  return lineChart([{ label: '', color, points }], { width: 300, height: 90 });
+export function sparkline(points, color = '#f5b942', label = '') {
+  return lineChart([{ label, color, points }], { width: 220, height: 64, highlightRange: true, compact: true });
 }

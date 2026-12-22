@@ -8,10 +8,13 @@ watchSymbols.set('0056', { name: '元大高股息', role: '防禦與存股資金
 
 const stat = (label, value, sub = '', subCls = '') =>
   `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div><div class="sub ${subCls}">${sub}</div></div>`;
+const direction = change => change > 0 ? '<span aria-hidden="true">▲</span> ' : change < 0 ? '<span aria-hidden="true">▼</span> ' : '';
+const percentChange = change => Number.isFinite(change)
+  ? `<span class="market-trend ${cls(change)}">${direction(change)}${signed(change, 1)}%</span>` : '—';
 const changeHtml = (change, base) => {
   if (change == null) return '';
   const p = base ? ` (${signed(change / base * 100)}%)` : '';
-  return `<span class="${cls(change)}">${signed(change)}${p}</span>`;
+  return `<span class="market-trend ${cls(change)}">${direction(change)}${signed(change)}${p}</span>`;
 };
 const snapshotTime = quote => {
   if (!quote?.time) return '';
@@ -159,34 +162,88 @@ export function renderWatch(f, els) {
     .map(groups => `<div class="watch-column">${groups.map(group).join('')}</div>`).join('');
 }
 
-const COMMODITY_NAMES = { gold: '黃金', copper: '銅', natgas: '天然氣', wheat: '小麥', soybean: '黃豆', corn: '玉米' };
+const COMMODITIES = {
+  gold: ['黃金', '美元／盎司'], copper: ['銅', '美元／磅'], natgas: ['天然氣', '美元／MMBtu'],
+  wheat: ['小麥', '美分／蒲式耳'], soybean: ['黃豆', '美分／蒲式耳'], corn: ['玉米', '美分／蒲式耳'],
+};
+const OIL_SERIES = [
+  ['wti', '西德州', '#f9bd36'], ['brent', '布蘭特', '#559cff'], ['dubai', '杜拜', '#35cdb5'],
+];
+const POWER_LIGHT = { G: '綠燈・供電充裕', Y: '黃燈・供電吃緊', O: '橘燈・供電警戒', R: '紅燈・限電警戒', B: '黑燈・限電準備' };
+
+function energyDate(date, short = false) {
+  const match = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(date ?? '');
+  return match ? (short ? `${match[2]}/${match[3]}` : `${match[1]}/${match[2]}/${match[3]}`) : '';
+}
+
+function energyWindow(rows) {
+  if (!rows?.length) return [];
+  const day = date => Date.parse(energyDate(date).replaceAll('/', '-') + 'T00:00:00Z');
+  const cutoff = day(rows.at(-1)?.date) - 29 * 86_400_000;
+  return rows.filter(row => day(row.date) >= cutoff);
+}
+
+function priceSummary(points) {
+  const prices = points.map(point => point.y).filter(Number.isFinite);
+  return {
+    latest: prices.at(-1),
+    change: prices.length > 1 && prices[0] ? (prices.at(-1) / prices[0] - 1) * 100 : null,
+    high: prices.length ? Math.max(...prices) : null,
+    low: prices.length ? Math.min(...prices) : null,
+  };
+}
+
 export function renderEnergy(e, els) {
-  const crude = e.crude || [];
-  els.energyMeta.textContent = crude.length ? `原油數據至 ${crude.at(-1).date}` : '';
-  const chg30 = pts => pts.length > 1 && pts[0].y ? (pts.at(-1).y / pts[0].y - 1) * 100 : null;
-  const wtiPts = crude.map(r => ({ x: r.date.slice(4), y: r.wti }));
-  els.crudeChart.innerHTML = '<h3>國際原油（美元／桶，能源署）</h3>' + lineChart([
-    { label: 'WTI', color: '#f5b942', points: wtiPts },
-    { label: '杜拜', color: '#4da3ff', points: crude.map(r => ({ x: r.date.slice(4), y: r.dubai })) },
-    { label: '布蘭特', color: '#f0524f', points: crude.map(r => ({ x: r.date.slice(4), y: r.brent })) },
-  ]);
-  els.commodities.innerHTML = Object.entries(e.commodities || {}).map(([name, rows]) => {
-    const pts = rows.map(r => ({ x: r.date.slice(5), y: r.close }));
-    const c = chg30(pts);
-    return `<div class="stat"><div class="label">${COMMODITY_NAMES[name] || esc(name)}（近 30 天）</div>
-      <div class="value">${fmt(pts.at(-1)?.y)}</div><div class="sub ${cls(c)}">${c != null ? signed(c) + '%' : ''}</div>
-      ${sparkline(pts)}<div class="muted">Yahoo Finance</div></div>`;
-  }).join('');
+  const crude = energyWindow(e.crude);
+  const lastCrudeDate = energyDate(crude.at(-1)?.date);
+  els.energyMeta.textContent = lastCrudeDate ? `原油數據至 ${lastCrudeDate}` : '';
+  const series = OIL_SERIES.map(([key, label, color]) => {
+    const points = crude.map(row => ({ x: energyDate(row.date, true), y: row[key] }));
+    return { label, color, points, ...priceSummary(points) };
+  });
+  els.crudeChart.innerHTML = '<h3>國際原油（美元／桶）</h3>' +
+    (crude.length ? `<ul class="oil-legend">${series.map(({ label, color, latest, change, high, low }) => `
+       <li><i aria-hidden="true" style="background:${color}"></i><strong>${label}</strong>
+         <b>${fmt(latest)}</b>${percentChange(change)}<span class="muted">高 ${fmt(high)}・低 ${fmt(low)}</span></li>`).join('')}</ul>
+      ${lineChart(series, { highlightRange: true })}
+      <p class="muted energy-credit">能源署開放資料 ・ ${energyDate(crude[0].date)} 至 ${lastCrudeDate} ・ 圓點標示期間高低點</p>`
+      : '<p class="muted">國際原油資料暫時無法取得</p>');
+
+  const commodityCards = Object.entries(COMMODITIES).flatMap(([code, [name, unit]]) => {
+    const rows = energyWindow(e.commodities?.[code]);
+    if (!rows.length) return [];
+    const points = rows.map(row => ({ x: energyDate(row.date, true), y: row.close }));
+    const { latest, change, high, low } = priceSummary(points);
+    const color = change > 0 ? 'var(--up)' : change < 0 ? 'var(--down)' : 'var(--accent)';
+    return [`<div class="commodity-card">
+      <div class="commodity-heading"><strong>${name}</strong>${percentChange(change)}</div>
+      <div class="commodity-price"><b>${fmt(latest)}</b> <span class="muted">${unit}</span></div>
+      ${sparkline(points, color, name)}
+      <div class="commodity-range muted"><span>${points[0].x}</span><span>${points.at(-1).x}</span></div>
+      <div class="commodity-extrema muted">高 ${fmt(high)}・低 ${fmt(low)}</div></div>`];
+  });
+  els.commodities.innerHTML = '<h3>原物料期貨</h3>' + (commodityCards.length
+    ? `<div class="grid commodity-grid">${commodityCards.join('')}</div><p class="muted energy-credit">期貨日線 ・ <a href="https://finance.yahoo.com/commodities/">Yahoo Finance</a> ・ 百分比為期間漲跌幅</p>`
+    : '<p class="muted energy-credit">期貨日線可在 <a href="https://finance.yahoo.com/commodities/">Yahoo Finance</a> 查看。</p>');
+
+  const fuel = [...(e.cpc || [])].sort((a, b) => a.name.localeCompare(b.name, 'zh-TW', { numeric: true }));
+  const fuelDates = [...new Set(fuel.map(row => row.effective).filter(Boolean))];
+  const power = e.taipower;
+  els.energyLife.innerHTML = `
+    <section class="energy-fuel"><h3 class="sr-only">中油牌價</h3>
+      ${fuel.length ? `<div class="grid fuel-grid">${fuel.map(row => stat(esc(row.name.replace('無鉛汽油', '')), fmt(row.price),
+        fuelDates.length <= 1 ? '元／公升' : `元／公升・${esc(row.effective)} 生效`)).join('')}</div>
+        ${fuelDates.length === 1 ? `<p class="muted energy-credit">中油牌價生效日 ${esc(fuelDates[0])}・依中油公告</p>` : ''}`
+        : '<p class="muted">中油牌價暫時無法取得</p>'}
+    </section>
+    <section class="energy-power">${stat('台電預估備轉容量率', power?.reserveRate != null ? `${fmt(power.reserveRate)}%` : '—',
+      [POWER_LIGHT[power?.indicator], Number.isFinite(power?.currentLoad) && `目前用電 ${fmt(power.currentLoad, 1)} 萬瓩`,
+        power?.publishTime && `發布 ${esc(power.publishTime)}`, e.retainedFrom?.taipower && '沿用前次資料'].filter(Boolean).join('・'))}</section>`;
+
   const cpc95 = e.cpc?.find(r => r.name === '95無鉛汽油');
-  els.energyLife.innerHTML = [
-    ...(e.cpc || []).map(r => stat(`中油 ${esc(r.name)}`, `${fmt(r.price)} 元`, `生效 ${esc(r.effective)}`)),
-    stat('台電備轉容量率', e.taipower?.reserveRate != null ? `${fmt(e.taipower.reserveRate)}%` : '—',
-      [esc(e.taipower?.publishTime), e.retainedFrom?.taipower && '沿用前次資料'].filter(Boolean).join('<br>')),
-  ].join('');
-  const pricedWti = wtiPts.filter(p => Number.isFinite(p.y));
-  const c = chg30(pricedWti);
+  const { latest, change: c } = series[0];
   els.energyGuide.innerHTML = c == null ? '' :
     `<p>近 30 天 WTI 原油${c === 0 ? '持平' : `${c > 0 ? '上漲' : '下跌'} <mark>${fmt(Math.abs(c))}%</mark>`}，` +
-    `最新一筆每桶 <mark>${fmt(pricedWti.at(-1).y)} 美元</mark>。` +
+    `最新一筆每桶 <mark>${fmt(latest)} 美元</mark>。` +
     (cpc95 ? `中油 95 無鉛汽油每公升 <mark>${fmt(cpc95.price)} 元</mark>（${esc(cpc95.effective)} 生效）。` : '') + '</p>';
 }

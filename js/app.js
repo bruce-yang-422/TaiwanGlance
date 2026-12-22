@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id);
 const els = Object.fromEntries(['guideTitle','guideMeta','guideBody','marketRow','institutionsMeta','institutions',
   'thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyGuide',
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow',
-  'hourlyChart','weekCards','aqiLine','updatedAt'].map(id => [id, $(id)]));
+  'hourlyChart','weekCards','weatherSource','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
 
 async function loadJson(name) {
   const r = await fetch(`data/${name}.json`, { cache: 'no-cache' });

@@ -74,16 +74,20 @@
     <div class="card-head"><h2>能源與原物料・近 30 天</h2><span class="muted" id="energyMeta"></span></div>
     <div id="energyGuide" class="energy-guide"></div>
     <div id="crudeChart"></div>
-    <div class="grid commodities" id="commodities"></div>
-    <div class="grid energy-life" id="energyLife"></div>
+    <div class="commodities" id="commodities"></div>
+    <div class="energy-life" id="energyLife"></div>
   </section>
 
-  <section id="weather" class="card">
+  <section id="weather" class="card weather-card">
     <div class="card-head"><h2>氣象環境・泰山區</h2><span class="muted" id="weatherMeta"></span></div>
     <div id="weatherNow" class="weather-now"></div>
-    <h3>逐時溫度趨勢</h3><div id="hourlyChart"></div>
-    <h3>一週預報</h3><div class="week" id="weekCards"></div>
-    <p class="muted" id="aqiLine"></p>
+    <h3 class="sr-only">逐時溫度趨勢</h3><div id="hourlyChart"></div>
+    <h3 class="sr-only">一週預報</h3><div class="week" id="weekCards"></div>
+    <p id="weatherSource" class="weather-credit"></p>
+    <div class="weather-footer">
+      <div id="aqiLine"></div>
+      <p id="quakeLine" class="weather-quakes"></p>
+    </div>
   </section>
   </div>
 </main>
