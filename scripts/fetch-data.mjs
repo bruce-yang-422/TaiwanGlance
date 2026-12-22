@@ -7,6 +7,7 @@ import { loadCwaWeather } from './cwa-weather.mjs';
 import { loadLocalEnv } from './local-env.mjs';
 import { DEFAULT_WATCH_CODES } from '../js/watchlist.mjs';
 import { WEATHER_PLACES } from '../js/cwa-weather.mjs';
+import { num, parseStockCloseReport, parseBreadthReport, parseMarginReport, parseTaifexFutures, parseTaifexForeign, parseTaifexPutCall } from './market-reports.mjs';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (TaiwanGlance data fetcher)' };
 const forPages = process.argv.includes('--pages');
@@ -32,7 +33,6 @@ async function get(url, type = 'json', retry = false) {
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   return type === 'json' ? r.json() : r.text();
 }
-const num = v => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
 const rocToDate = s => { // 1151221 -> 2026-12-21
   s = String(s).replaceAll('/', ''); if (!/^\d{7}$/.test(s)) return s;
   return `${+s.slice(0, 3) + 1911}-${s.slice(3, 5)}-${s.slice(5)}`;
@@ -51,6 +51,10 @@ async function finance() {
   const out = { fetchedAt: now.toISOString(), errors: [] };
   if (forPages && /^[\w.-]+\/[\w.-]+$/.test(repository ?? '')) out.refreshRepository = repository;
   const step = async (name, fn) => { try { out[name] = await fn(); } catch (e) { out.errors.push(`${name}: ${e.message}`); } };
+  const closeReports = new Map();
+  const today = isoDate(ymd(taipei));
+  const taifexReport = (page, params) => get(`https://www.taifex.com.tw/cht/3/${page}?${new URLSearchParams(params)}`, 'text', true);
+  const reportDate = date => date.replaceAll('-', '/');
 
   await step('taiexHistory', async () => { // 近月加權指數與成交值（量能比用）
     const rows = await get('https://openapi.twse.com.tw/v1/exchangeReport/FMTQIK').catch(error => {
@@ -90,8 +94,25 @@ async function finance() {
     return rows.map(r => ({ date: `${r.Date.slice(0,4)}-${r.Date.slice(4,6)}-${r.Date.slice(6)}`, close: num(r.Close), change: num(r.Change) }));
   });
   await step('stocks', async () => { // 上市全市場收盤（關注清單與備援漲跌家數）
-    const rows = await get('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL');
-    const date = rows[0] ? rocToDate(rows[0].Date) : null;
+    let rows = await get('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL').catch(error => {
+      out.errors.push(`STOCK_DAY_ALL OpenAPI: ${error.message}`);
+      return [];
+    });
+    let date = rows[0] ? rocToDate(rows[0].Date) : '';
+    const target = out.taiexHistory?.at(-1)?.date ?? today;
+    if (!date || date < target) {
+      const requested = target.replaceAll('-', '');
+      try {
+        const report = await get(`https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=${requested}&type=ALLBUT0999&response=json`, 'json', true);
+        const current = parseStockCloseReport(report, requested);
+        if (current.length) {
+          rows = current;
+          date = target;
+          closeReports.set(requested, report);
+        }
+      } catch (error) { out.errors.push(`上市每日收盤行情 (${target}): ${error.message}`); }
+    }
+    if (!date || !rows.length) throw new Error('查無上市收盤行情');
     let up = 0, down = 0, flat = 0, limitUp = 0, limitDown = 0;
     const watch = {};
     for (const r of rows) {
@@ -106,20 +127,16 @@ async function finance() {
     return { date, breadth: { up, down, flat, limitUp, limitDown }, watch };
   });
   await step('stockBreadth', async () => {
-    const dates = new Set([isoDate(ymd(taipei)), out.taiexHistory?.at(-1)?.date, out.stocks?.date].filter(Boolean));
+    const dates = new Set([today, out.taiexHistory?.at(-1)?.date, out.stocks?.date].filter(Boolean));
     for (const date of dates) {
       try {
         const queryDate = date.replaceAll('-', '');
+        const shared = closeReports.get(queryDate);
+        const fromShared = shared && parseBreadthReport(shared, queryDate);
+        if (fromShared) return fromShared;
         const report = await get(`https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=${queryDate}&type=MS&response=json`);
-        const table = report.tables?.find(item => item.title === '漲跌證券數合計');
-        const column = table?.fields?.indexOf('股票') ?? -1;
-        const count = label => table?.data?.find(row => row[0].startsWith(label))?.[column];
-        const [up, limitUp] = (count('上漲') ?? '').split('(').map(num);
-        const [down, limitDown] = (count('下跌') ?? '').split('(').map(num);
-        const flat = num(count('持平'));
-        if (report.date === queryDate && [up, down, flat, limitUp, limitDown].every(Number.isFinite)) {
-          return { date, up, down, flat, limitUp, limitDown };
-        }
+        const breadth = parseBreadthReport(report, queryDate);
+        if (breadth) return breadth;
       } catch (e) { out.errors.push(`stockBreadth (${date}): ${e.message}`); }
     }
     throw new Error('查無股票漲跌家數');
@@ -148,30 +165,21 @@ async function finance() {
     return { date: rocToDate(rows[0].Date), rows: rows.map(row => ({ name: row.Investor.trim(), net: num(row.Net) })) };
   });
   await step('margin', async () => { // 融資融券餘額合計（上市）
-    if (!forPages) {
-      try {
-        for (let offset = 0; offset < 7; offset++) {
-          const day = new Date(taipei);
-          day.setDate(day.getDate() - offset);
-          const report = await get(`https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?date=${ymd(day)}&selectType=MS&response=json`);
-          const data = report.tables?.find(table => table.title?.includes('信用交易統計'))?.data;
-          const balance = label => {
-            const row = data?.find(item => item[0].startsWith(label));
-            return [num(row?.[4]), num(row?.[5])];
-          };
-          const [marginPrev, marginLots] = balance('融資(交易單位)');
-          const [shortPrev, shortLots] = balance('融券(交易單位)');
-          const [amountPrev, amount] = balance('融資金額');
-          if (![marginPrev, marginLots, shortPrev, shortLots, amountPrev, amount].every(Number.isFinite)) continue;
-          return {
-            date: isoDate(report.date), marginLots, marginChange: marginLots - marginPrev,
-            shortLots, shortChange: shortLots - shortPrev, marginAmount: amount * 1000,
-            marginAmountChange: (amount - amountPrev) * 1000,
-          };
+    const expected = out.taiexHistory?.at(-1)?.date;
+    try {
+      for (let offset = 0; offset < 7; offset++) {
+        const day = new Date(taipei);
+        day.setDate(day.getDate() - offset);
+        const requested = ymd(day);
+        const report = await get(`https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?date=${requested}&selectType=MS&response=json`);
+        const result = parseMarginReport(report, requested);
+        if (result) return result;
+        if (expected === isoDate(requested) && /沒有符合條件的資料/.test(report.stat ?? '')) {
+          out.marginPendingDate = expected;
         }
-      } catch (error) {
-        out.errors.push(`信用交易統計: ${error.message}`);
       }
+    } catch (error) {
+      out.errors.push(`信用交易統計: ${error.message}`);
     }
     const rows = await get('https://openapi.twse.com.tw/v1/exchangeReport/MI_MARGN');
     if (!rows.length) throw new Error('查無上市融資融券資料');
@@ -183,28 +191,74 @@ async function finance() {
     return { marginLots: mToday, marginChange: mToday - mPrev, shortLots: sToday, shortChange: sToday - sPrev };
   });
   await step('futures', async () => { // 台指期、電子期、金融期日夜盤（近月）
-    const rows = await get('https://openapi.taifex.com.tw/v1/DailyMarketReportFut');
-    const contracts = Object.fromEntries(['TX', 'TE', 'TF'].map(code => {
-      const quotes = rows.filter(row => row.Contract === code && /^\d{6}$/.test(row['ContractMonth(Week)']));
-      const month = quotes.map(row => row['ContractMonth(Week)']).sort()[0];
-      const pick = session => {
-        const row = quotes.find(row => row.TradingSession === session && row['ContractMonth(Week)'] === month);
-        return row && { date: isoDate(row.Date), month, last: num(row.Last), change: num(row.Change), volume: num(row.Volume) };
-      };
-      return [code, { day: pick('一般'), night: pick('盤後') }];
-    }));
+    const rows = await get('https://openapi.taifex.com.tw/v1/DailyMarketReportFut').catch(error => {
+      out.errors.push(`DailyMarketReportFut OpenAPI: ${error.message}`);
+      return [];
+    });
+    const cashDay = out.taiexHistory?.at(-1)?.date ?? today;
+    // 上午結束的夜盤可能已公布，但同日現貨尚未收盤。夜盤一律按期交所歸屬日查詢。
+    const nightDay = taipei.getHours() >= 5 && today > cashDay ? today : cashDay;
+    const contracts = Object.fromEntries(await Promise.all(['TX', 'TE', 'TF'].map(async code => {
+      const quotes = rows.filter(row => row.Contract === code && /^\d{8}$/.test(row.Date) && /^\d{6}$/.test(row['ContractMonth(Week)']));
+      async function pick(night, target) {
+        const row = quotes.filter(item => item.TradingSession === (night ? '盤後' : '一般'))
+          .sort((a, b) => b.Date.localeCompare(a.Date) || a['ContractMonth(Week)'].localeCompare(b['ContractMonth(Week)']))[0];
+        const last = num(row?.Last), volume = num(row?.Volume);
+        const cached = row && (last != null || volume === 0) ? { date: isoDate(row.Date), month: row['ContractMonth(Week)'],
+          last, change: num(row.Change), volume, ...(last == null && { noTrade: true }) } : undefined;
+        if (cached?.date >= target) return cached;
+        try {
+          const html = await taifexReport('futDailyMarketReport', { queryDate: reportDate(target), queryType: '2', marketCode: night ? '1' : '0', commodity_id: code });
+          return parseTaifexFutures(html, target, code, night) ?? cached;
+        } catch (error) {
+          out.errors.push(`期貨每日行情 ${code} ${night ? '夜盤' : '日盤'} ${target}: ${error.message}`);
+          return cached;
+        }
+      }
+      const [day, night] = await Promise.all([pick(false, cashDay), pick(true, nightDay)]);
+      return [code, { day, night }];
+    })));
     return { ...contracts.TX, contracts };
   });
   await step('foreignFutures', async () => { // 外資台股期貨未平倉淨口數
-    const rows = await get('https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate');
-    const r = rows.find(x => x.ContractCode === '臺股期貨' && x.Item === '外資及陸資');
-    if (!r) throw new Error('查無外資台股期貨列');
-    return { date: r.Date, netOI: num(r['OpenInterest(Net)']), netTrading: num(r['TradingVolume(Net)']) };
+    const rows = await get('https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate').catch(error => {
+      out.errors.push(`期貨三大法人 OpenAPI: ${error.message}`);
+      return [];
+    });
+    const r = rows.filter(x => x.ContractCode === '臺股期貨' && x.Item === '外資及陸資' && /^\d{8}$/.test(x.Date))
+      .sort((a, b) => b.Date.localeCompare(a.Date))[0];
+    const netOI = num(r?.['OpenInterest(Net)']), netTrading = num(r?.['TradingVolume(Net)']);
+    const baseline = r && netOI != null && netTrading != null ? { date: r.Date, netOI, netTrading } : null;
+    const target = out.taiexHistory?.at(-1)?.date ?? today;
+    if (!baseline || isoDate(baseline.date) < target) {
+      try {
+        const report = await taifexReport('futContractsDateExcel', { queryDate: reportDate(target), queryType: '2' });
+        const parsed = parseTaifexForeign(report, target);
+        if (parsed) return parsed;
+      } catch (error) { out.errors.push(`期貨三大法人報表 (${target}): ${error.message}`); }
+    }
+    if (baseline) return baseline;
+    throw new Error('查無外資台股期貨列');
   });
   await step('putCall', async () => {
-    const rows = await get('https://openapi.taifex.com.tw/v1/PutCallRatio');
-    const r = rows[0];
-    return { date: r.Date, volumeRatio: num(r['PutCallVolumeRatio%']), oiRatio: num(r['PutCallOIRatio%']) };
+    const rows = await get('https://openapi.taifex.com.tw/v1/PutCallRatio').catch(error => {
+      out.errors.push(`PutCallRatio OpenAPI: ${error.message}`);
+      return [];
+    });
+    const r = rows.filter(x => /^\d{8}$/.test(x.Date)).sort((a, b) => b.Date.localeCompare(a.Date))[0];
+    const volumeRatio = num(r?.['PutCallVolumeRatio%']), oiRatio = num(r?.['PutCallOIRatio%']);
+    const baseline = r && volumeRatio != null && oiRatio != null ? { date: r.Date, volumeRatio, oiRatio } : null;
+    const target = out.taiexHistory?.at(-1)?.date ?? today;
+    if (!baseline || isoDate(baseline.date) < target) {
+      try {
+        const date = reportDate(target);
+        const report = await taifexReport('pcRatioExcel', { queryStartDate: date, queryEndDate: date });
+        const parsed = parseTaifexPutCall(report, target);
+        if (parsed) return parsed;
+      } catch (error) { out.errors.push(`Put/Call 報表 (${target}): ${error.message}`); }
+    }
+    if (baseline) return baseline;
+    throw new Error('查無 Put/Call 資料');
   });
   await step('fx', async () => { // 美元/台幣（每日更新的公開匯率）
     if (forPages) {

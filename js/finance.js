@@ -141,13 +141,15 @@ export function renderFinance(f, els) {
   const breadthRatio = advancingOrDeclining ? b.up / advancingOrDeclining : null;
   const breadthNote = breadthRatio == null ? '' :
     breadthRatio > 0.65 ? '多數上市股票上漲' : breadthRatio < 0.35 ? '多數上市股票下跌' : '漲跌家數接近';
-  const sessionDate = (value, prefix = '') => marketDateBadge(value, cashDay, { short: true, prefix, pill: true, previous: '', late: '尚未更新' });
+  const sessionDate = (value, prefix = '', late = '前期資料') => marketDateBadge(value, cashDay, { short: true, prefix, pill: true, previous: '', late });
+  const marginPending = Boolean(cashDay && f.marginPendingDate === cashDay && marketDay(margin?.date) < cashDay);
   const breadthDate = b.date ?? f.stocks?.date;
   els.breadthBar.innerHTML = breadthRatio == null ? '' : `
     <div class="breadth-track" style="--advancing:${breadthRatio * 100}%"></div>
     <div class="breadth-key muted"><span>上漲 ${fmt(breadthRatio * 100, 0)}%</span>
       <span>${sessionDate(breadthDate, '收盤 ')}</span><span>下跌 ${fmt((1 - breadthRatio) * 100, 0)}%</span></div>`;
-  els.thermoMeta.textContent = updateLabel(f.fetchedAt);
+  const fetchedAt = formatUpdate(f.fetchedAt);
+  els.thermoMeta.textContent = fetchedAt ? `抓取 ${fetchedAt}` : '';
   els.thermometer.innerHTML = [
     stat(`${f.stockBreadth ? '漲跌家數（上市股票）' : '漲跌家數'} ${sessionDate(breadthDate)}`, `<span class="${cls((b.up ?? 0) - (b.down ?? 0))}">${fmt(b.up, 0)} 漲 / ${fmt(b.down, 0)} 跌</span>`, breadthNote),
     stat('漲停／跌停家數', `${fmt(b.limitUp, 0)} / ${fmt(b.limitDown, 0)}`, f.stockBreadth ? '上市股票統計' : '漲跌幅 ≥9.5% 估算'),
@@ -164,10 +166,11 @@ export function renderFinance(f, els) {
       f.putCall?.oiRatio != null ? '賣權／買權未平倉口數比' : ''),
     stat(`台指期夜盤與加權收盤差距 ${closingSpread != null ? sessionDate(night.date, '歸屬日 ') : ''}`,
       closingSpread != null ? `<span class="${cls(closingSpread)}">${signed(closingSpread, 0)} 點</span>` : '—',
-      closingSpread != null ? '與該交易日的加權收盤比較' : '等候同一交易日的兩筆行情'),
+      closingSpread != null ? '該交易日日盤前的夜盤，與同一歸屬日的加權收盤比較' : '等候同一交易日的兩筆行情'),
     stat(`美元／台幣 ${sessionDate(f.fx?.updated)}`, fmt(f.fx?.usdTwd, 3)),
     stat(`${marginAmount ? '融資餘額增減' : '融資張數增減'} ${sessionDate(margin?.date)}`,
-      marginChange != null ? `<span class="${cls(marginChange)}">${signed(marginChange, marginAmount ? 1 : 0)} ${marginUnit}</span>（餘額 ${fmt(marginBalance, 0)} ${marginUnit}）` : '—'),
+      marginChange != null ? `<span class="${cls(marginChange)}">${signed(marginChange, marginAmount ? 1 : 0)} ${marginUnit}</span>（餘額 ${fmt(marginBalance, 0)} ${marginUnit}）` : '—',
+      marginPending ? `${marketDateBadge(cashDay, '', { short: true, previous: '' })} 信用交易統計待公布` : ''),
   ].join('');
   els.thermoVerdict.textContent = '0050 追蹤大型股，0051 追蹤中型股。同日漲跌差距可用來觀察走勢有沒有擴及中型股。';
 
@@ -214,21 +217,24 @@ export function renderFinance(f, els) {
   }
   const contracts = futures.contracts ?? { TX: futures };
   const commonDate = session => {
-    const dates = [...new Set(Object.values(contracts).filter(contract => contract[session]?.last != null)
+    const dates = [...new Set(Object.values(contracts).filter(contract => contract[session]?.last != null || contract[session]?.noTrade)
       .map(contract => marketDay(contract[session].date)))];
     return dates.length === 1 ? dates[0] : '';
   };
   const dayDate = commonDate('day');
   const commonNightDate = commonDate('night');
-  const sessions = (quote, sharedDate, prefix = '') => quote?.last == null ? '—'
-    : `${fmt(quote.last)} ${percentChange(returnPercent({ close: quote.last, change: quote.change }), 2)}
-      ${sharedDate ? '' : `<div>${sessionDate(quote.date, prefix)}</div>`}`;
+  const sessions = (quote, sharedDate, prefix = '') => {
+    if (!quote) return '—';
+    const display = quote.noTrade ? '<span class="muted">無成交</span>'
+      : quote.last == null ? '—' : `${fmt(quote.last)} ${percentChange(returnPercent({ close: quote.last, change: quote.change }), 2)}`;
+    return display + (sharedDate ? '' : `<div>${sessionDate(quote.date, prefix)}</div>`);
+  };
   els.futuresTable.innerHTML = `
     <table class="market-table"><thead><tr><th scope="col">契約</th><th scope="col">日盤 ${sessionDate(dayDate)}</th><th scope="col">夜盤 ${sessionDate(commonNightDate, '歸屬日 ')}</th></tr></thead>
       <tbody>${Object.entries({ TX: '台指期', TE: '電子期', TF: '金融期' }).filter(([code]) => contracts[code]?.day || contracts[code]?.night)
         .map(([code, label]) => `<tr><th scope="row">${label}</th><td>${sessions(contracts[code].day, dayDate)}</td><td>${sessions(contracts[code].night, commonNightDate, '歸屬日 ')}</td></tr>`).join('') || '<tr><td colspan="3">目前無期貨行情</td></tr>'}</tbody>
     </table>`;
-  els.chipsMeta.textContent = updateLabel(f.fetchedAt);
+  els.chipsMeta.textContent = fetchedAt ? `抓取 ${fetchedAt}` : '';
   els.chips.innerHTML = [
     stat('外資台指期淨未平倉', f.foreignFutures?.netOI != null ? `${signed(f.foreignFutures.netOI, 0)} 口` : '—', sessionDate(f.foreignFutures?.date, '部位 ')),
     stat('Put/Call 未平倉比', f.putCall?.oiRatio != null ? `${fmt(f.putCall.oiRatio)}%` : '—',
