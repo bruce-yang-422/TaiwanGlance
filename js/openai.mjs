@@ -6,7 +6,7 @@ export function guideRequest(model, prompt, endpoint = OPENAI_CHAT_URL) {
   if (endpoint === OPENAI_CHAT_URL && model === DEFAULT_GUIDE_MODEL) {
     // 導讀只整理既有資料，關閉額外推理並限制輸出長度。
     request.reasoning_effort = 'none';
-    request.max_completion_tokens = 1_000;
+    request.max_completion_tokens = 2_200;
   }
   return request;
 }

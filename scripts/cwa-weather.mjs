@@ -92,6 +92,24 @@ function parseDaily(script, anchor) {
   };
 }
 
+function parseOutlook(html, anchor) {
+  // 官網一週表格用日期欄的 ID 串接白天的降雨機率與紫外線欄位。
+  const days = new Map([...html.matchAll(/<th id="(PC7_D\d+)"[^>]*>\s*(\d{1,2})\/(\d{1,2})<br>/g)]
+    .map(([, id, month, day]) => [id, completeDate(anchor, month, day)]));
+  const outlook = {};
+  for (const [, type, id, value] of html.matchAll(/<td headers="PC7_(Po|UVI) (PC7_D\d+) \2D"[^>]*>([\s\S]*?)<\/td>/g)) {
+    const date = days.get(id);
+    if (!date) continue;
+    const day = outlook[date] ??= {};
+    if (type === 'Po') day.rainProbability = numberOrNull(value.match(/(\d+)%/)?.[1]);
+    if (type === 'UVI') {
+      day.uvIndex = numberOrNull(value.match(/<strong>(\d+)<\/strong>/)?.[1]);
+      day.uvLevel = value.match(/title="([^"<>]+)"/)?.[1] ?? null;
+    }
+  }
+  return outlook;
+}
+
 async function loadHourlyApi(apiKey) {
   const url = new URL('https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-D0047-069');
   url.searchParams.set('LocationName', '泰山區');
@@ -107,7 +125,8 @@ async function loadHourlyApi(apiKey) {
   const temperature = byTime('溫度', 'Temperature');
   const apparent = byTime('體感溫度', 'ApparentTemperature');
   const humidity = byTime('相對濕度', 'RelativeHumidity');
-  const conditions = elements.get('天氣現象') ?? [];
+  const intervals = (name, field, stamp) => elements.get(name)
+    ?.find(row => row.StartTime <= stamp && stamp < row.EndTime)?.ElementValue?.[0]?.[field] ?? null;
   const stamps = [...temperature.keys()].filter(stamp => Number.isFinite(Date.parse(stamp)) && stamp.endsWith('+08:00')).sort();
   if (!stamps.some(stamp => numberOrNull(temperature.get(stamp)) != null)) throw new Error('缺少泰山區逐時溫度');
   return {
@@ -116,16 +135,20 @@ async function loadHourlyApi(apiKey) {
     temperature_2m: stamps.map(stamp => numberOrNull(temperature.get(stamp))),
     apparent_temperature: stamps.map(stamp => numberOrNull(apparent.get(stamp))),
     relative_humidity_2m: stamps.map(stamp => numberOrNull(humidity.get(stamp))),
-    weather_description: stamps.map(stamp => conditions.find(row => row.StartTime <= stamp && stamp < row.EndTime)?.ElementValue?.[0]?.Weather ?? null),
+    weather_description: stamps.map(stamp => intervals('天氣現象', 'Weather', stamp)),
+    weather_summary: stamps.map(stamp => intervals('天氣預報綜合描述', 'WeatherDescription', stamp)),
+    rain_probability: stamps.map(stamp => numberOrNull(intervals('3小時降雨機率', 'ProbabilityOfPrecipitation', stamp))),
   };
 }
 
 export async function loadCwaWeather(get, now, apiKey) {
   const anchor = now.toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+  const weekTable = `${CWA_ORIGIN}/V8/C/W/Town/MOD/Week/${TOWN_ID}_Week_PC.html`;
   const sources = {
-    current: [`GT/TableData_GT_T_${COUNTY_ID}.js`, parseCurrent],
-    hourly: [`3hr/ChartData_3hr_T_${COUNTY_ID}.js`, parseHourly],
-    daily: [`week/ChartData_Week_T_${COUNTY_ID}.js`, parseDaily],
+    current: [`${CWA_ORIGIN}/Data/js/GT/TableData_GT_T_${COUNTY_ID}.js`, parseCurrent],
+    hourly: [`${CWA_ORIGIN}/Data/js/3hr/ChartData_3hr_T_${COUNTY_ID}.js`, parseHourly],
+    daily: [`${CWA_ORIGIN}/Data/js/week/ChartData_Week_T_${COUNTY_ID}.js`, parseDaily],
+    outlook: [weekTable, parseOutlook],
   };
   const forecast = {};
   const errors = [];
@@ -139,7 +162,7 @@ export async function loadCwaWeather(get, now, apiKey) {
       }
     }
     try {
-      forecast[part] = parse(await get(`${CWA_ORIGIN}/Data/js/${path}`, 'text', true), anchor);
+      forecast[part] = parse(await get(path, 'text', true), anchor);
     } catch (err) {
       errors.push(`CWA ${part}: ${err.message}`);
     }

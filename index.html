@@ -31,7 +31,9 @@
 <main>
   <section class="hero">
     <article class="card guide" id="guideCard">
-      <div class="card-head"><h2 id="guideTitle">每日導讀</h2><span id="guideMeta" class="muted"></span></div>
+      <div class="card-head"><div class="guide-heading"><h2 id="guideTitle">每日導讀</h2><span id="guideDate"></span></div><span id="guideMeta" class="muted"></span></div>
+      <div id="guideNight"></div>
+      <div id="guideReminder"></div>
       <div id="guideBody"><p class="muted">載入中…</p></div>
     </article>
     <article class="card calendar" id="calendarCard" aria-label="今日日曆"></article>
@@ -72,7 +74,7 @@
   </section>
 
   <section class="card">
-    <div class="card-head"><h2>能源與原物料・近 30 天</h2><span class="muted" id="energyMeta"></span></div>
+    <div class="card-head"><h2>能源與原物料・近 30 天趨勢</h2><span class="muted" id="energyMeta"></span></div>
     <div id="energyGuide" class="energy-guide"></div>
     <div id="crudeChart"></div>
     <div class="commodities" id="commodities"></div>

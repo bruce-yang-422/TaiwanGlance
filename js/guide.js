@@ -1,6 +1,6 @@
 // AI 導讀（可選模組）：需使用者自備 API key，未設定時只顯示說明。
 // 手動金鑰從瀏覽器設定讀取，本機 .env 金鑰則由 Node 預覽伺服器使用。
-import { esc, taipeiNow } from './util.js';
+import { cls, esc, fmt, signed, taipeiNow } from './util.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
 import { DEFAULT_GUIDE_MODEL, OPENAI_CHAT_URL, guideRequest } from './openai.mjs';
 
@@ -14,6 +14,46 @@ export const isIntraday = (n = taipeiNow()) => {
   return n.getDay() >= 1 && n.getDay() <= 5 && mins >= 540 && mins <= 810; // 09:00–13:30
 };
 let pendingGuide;
+const upWords = '淨買超|買超|收漲|上漲|走升|升值|增加|漲(?!停)|[+▲]';
+const downWords = '淨賣超|賣超|收跌|下跌|走低|貶值|減少|減碼|跌(?!停)|[-−▼]';
+const quantity = '[\\d,]+(?:\\.\\d+)?(?:[ \\t]*(?:個百分點|億元|億|美元|台幣|點|元|家|檔|口|張|%|％))?';
+const directionValue = new RegExp(`(${upWords}|${downWords})[ \\t]*(?:約[ \\t]*)?(${quantity})`, 'g');
+const upward = new RegExp(`^(?:${upWords})$`);
+const directionBefore = new RegExp(`(${upWords}|${downWords})[ \\t]*(?:約[ \\t]*)?$`);
+
+function styleHighlights(root) {
+  for (const mark of root.querySelectorAll('mark:not([class])')) {
+    const value = mark.textContent.trim();
+    const before = mark.previousSibling?.nodeType === Node.TEXT_NODE ? mark.previousSibling.textContent : '';
+    const word = [...value.matchAll(directionValue)][0]?.[1] ?? (/^\d/.test(value) ? before.match(directionBefore)?.[1] : null);
+    if (word) mark.className = upward.test(word) ? 'up' : 'down';
+  }
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) {
+    if (!walker.currentNode.parentElement.closest('mark')) nodes.push(walker.currentNode);
+  }
+  for (const node of nodes) {
+    const text = node.textContent;
+    const matches = [...text.matchAll(directionValue)];
+    if (!matches.length) continue;
+    const fragment = document.createDocumentFragment();
+    let offset = 0;
+    for (const match of matches) {
+      // 日期內的連字號與股票代號相鄰的符號不代表下跌。
+      if (/[\d]/.test(text[match.index - 1] ?? '') && /^[+\-−]/.test(match[1])) continue;
+      const mark = document.createElement('mark');
+      mark.className = upward.test(match[1]) ? 'up' : 'down';
+      mark.textContent = match[0];
+      fragment.append(text.slice(offset, match.index), mark);
+      offset = match.index + match[0].length;
+    }
+    if (offset) {
+      fragment.append(text.slice(offset));
+      node.replaceWith(fragment);
+    }
+  }
+}
 
 export async function renderGuide(data, els) {
   pendingGuide?.abort();
@@ -26,8 +66,15 @@ export async function renderGuide(data, els) {
   const taiex = f.taiexHistory?.at(-1);
   const dataDate = taiex?.date || f.stocks?.date || '未知';
   const snapshot = intraday ? f.intraday?.items?.t00 : null;
-  const dataLabel = `加權指數 ${dataDate} 收盤${snapshot?.price ? '＋盤中快照' : ''}`;
-  els.guideMeta.textContent = dataLabel;
+  els.guideDate.textContent = dataDate === '未知' ? '' : `加權 ${dataDate.replaceAll('-', '/')} 收盤${snapshot?.price ? '＋盤中快照' : ''}`;
+  els.guideMeta.textContent = '';
+  const night = f.futures?.night;
+  const prior = night?.last - night?.change;
+  els.guideNight.innerHTML = Number.isFinite(night?.last) ? `<p class="guide-night"><strong>夜盤氣氛</strong> 台指期 ${fmt(night.last)}
+    ${Number.isFinite(night.change) ? `<b class="${cls(night.change)}">${night.change > 0 ? '▲ ' : night.change < 0 ? '▼ ' : ''}${signed(night.change)}${prior > 0 ? `（${signed(night.change / prior * 100)}%）` : ''}</b>` : ''}
+    ${night.date ? `<span class="muted">・${esc(night.date.replace(/^(\d{4})-?(\d{2})-?(\d{2})$/, '$1/$2/$3'))}</span>` : ''}</p>` : '';
+  const fuel = data.energy?.cpc?.find(item => item.name === '95無鉛汽油');
+  els.guideReminder.innerHTML = Number.isFinite(fuel?.price) ? `<p class="guide-alert"><strong>提醒</strong> 中油 95 無鉛汽油每公升 ${fmt(fuel.price)} 元${fuel.effective ? `（${esc(fuel.effective)} 生效）` : ''}。</p>` : '';
   const { endpoint, apiKey, model: selectedModel } = loadSettings();
   const model = selectedModel || DEFAULT_GUIDE_MODEL;
   let local = false;
@@ -58,39 +105,53 @@ export async function renderGuide(data, els) {
     futures: f.futures, foreignFutures: f.foreignFutures, putCall: f.putCall,
     fx: f.fx, intradaySnapshot: snapshot?.price ? { ...snapshot, source: f.intraday.source } : undefined,
     listedStocksDate: f.stocks?.date, watch,
+    energy: {
+      crude: data.energy?.crude?.at(-1), fuel,
+      power: data.energy?.taipower, natgas: data.energy?.commodities?.natgas?.at(-1),
+    },
     newsHeadlines: Object.values(data.news?.categories || {}).flat().slice(0, 8).map(i => i.title),
   });
   const prompt = `你是台灣個人情勢儀表板的導讀員。用繁體中文、白話、專業語氣（不用網路梗）寫導讀，` +
-    `關鍵數字用 <mark>標記</mark>，上漲數字用 <span class="up">、下跌用 <span class="down">。` +
+    `用 <mark class="up">上漲或買超的重點</mark>、<mark class="down">下跌或賣超的重點</mark>、<mark>中性數字或一般提醒</mark>，每個標記用短詞並包含數字單位。` +
     (intraday
       ? '結構分兩塊：<h3>盤中資訊</h3>（當下走勢與個股快照，若無快照請直接說明）與 <h3>最近交易日收盤回顧</h3>（漲跌家數、法人與融資等已公布數據）。'
-      : '用四個 h3 標題分段：市場溫度、法人動向、期貨氣氛、關注清單相對表現。先用一兩句話概括最近一個交易日。') +
+      : '第一行用 Markdown 的 # 寫一句結論。用六個 h3 標題分段：市場溫度、法人與融資、期貨氣氛、五組對照、能源原物料、新聞與生活。每段簡述一至兩句，六段合計不超過 500 個中文字。') +
     `標題用 <h3>標題</h3>，直接輸出正文，不使用程式碼區塊。` +
-    `只講股市經濟與新聞。不要把收盤漲跌家數當成盤中資料。不給投資建議、不預測漲跌。各來源的數據日期與盤中快照時間分開，勿合計不同交易日的法人金額。資料：${summary}`;
+    `只依提供的市場、能源與新聞資料撰寫。不要把收盤漲跌家數當成盤中資料。不給投資建議、不預測漲跌。各來源的數據日期與盤中快照時間分開，勿合計不同交易日的法人金額。資料：${summary}`;
   try {
     const url = local ? 'api/guide' : endpoint || OPENAI_CHAT_URL;
     const headers = { 'Content-Type': 'application/json' };
     if (!local) headers.Authorization = `Bearer ${apiKey}`;
-    const r = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(local ? { model, prompt } : guideRequest(model, prompt, url)),
-      signal,
-    });
-    if (!r.ok) throw new Error(`API 回應 ${r.status}`);
-    const j = await r.json();
-    const text = local ? j.text : j.choices?.[0]?.message?.content;
+    const generate = async input => {
+      const options = {
+        method: 'POST', headers,
+        body: JSON.stringify(local ? { model, prompt: input } : guideRequest(model, input, url)), signal,
+      };
+      let r = await fetch(url, options);
+      if ([502, 503, 504].includes(r.status)) {
+        await r.body?.cancel();
+        r = await fetch(url, options);
+      }
+      if (!r.ok) throw new Error(`API 回應 ${r.status}`);
+      const j = await r.json();
+      return local ? j : { text: j.choices?.[0]?.message?.content, finishReason: j.choices?.[0]?.finish_reason };
+    };
+    let result = await generate(prompt);
+    if (result.finishReason === 'length') result = await generate(`${prompt}\n請將每段縮短為一句話，完整輸出後結束。`);
+    if (result.finishReason === 'length') throw new Error('導讀未完整產生');
+    const { text } = result;
     if (controller.signal.aborted) return;
     if (typeof text !== 'string' || !text.trim()) throw new Error('API 未回傳導讀內容');
-    els.guideMeta.textContent = `${dataLabel}・產生 ${new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`;
+    els.guideMeta.textContent = `AI 導讀・產生 ${new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(5, 16).replace('-', '/')}`;
     // 只允許 mark/span/h3/p/br，其餘標籤跳脫
     const formatted = esc(text.trim().replace(/^```(?:html|markdown)?\s*\r?\n|\r?\n```$/gi, ''))
-      .replace(/&lt;(\/?)(mark|h3|p|br)&gt;/g, '<$1$2>')
-      .replace(/^#{1,6}[ \t]+(.+)$/gm, '<h3>$1</h3>')
-      .replace(/&lt;span class=&quot;(up|down)&quot;&gt;/g, '<span class="$1">')
-      .replace(/&lt;\/span&gt;/g, '</span>');
+      .replace(/&lt;(mark|span)\s+class=(&quot;|&#39;)(up|down)\2&gt;([\s\S]*?)&lt;\/\1&gt;/gi, '<mark class="$3">$4</mark>')
+      .replace(/&lt;(\/?)(mark|h3|p|br)&gt;/gi, '<$1$2>')
+      .replace(/^#{2,6}[ \t]+(.+)$/gm, '<h3>$1</h3>')
+      .replace(/^#[ \t]+(.+)$/m, '<div class="guide-headline">$1</div>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<mark>$1</mark>');
     const paragraphs = value => value.trim().split(/\n{2,}/).filter(Boolean)
-      .map(p => p.startsWith('<p>') ? p : `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+      .map(p => /^<(?:p>|div class="guide-headline">)/.test(p) ? p : `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
     const sections = formatted.split('<h3>');
     const intro = paragraphs(sections.shift());
     const sectionHtml = sections.map(section => {
@@ -100,6 +161,7 @@ export async function renderGuide(data, els) {
     }).join('');
     els.guideBody.innerHTML = intro + (sectionHtml ? `<div class="guide-sections">${sectionHtml}</div>` : '')
       + '<p class="muted">只解釋數字代表什麼，不構成投資建議，也不預測漲跌。</p>';
+    styleHighlights(els.guideBody);
   } catch (e) {
     if (controller.signal.aborted) return;
     els.guideBody.innerHTML = `<p class="muted">導讀產生失敗：${esc(e.message)}。${local ? '請確認本機 .env 的金鑰與模型權限。' : '請確認設定中的端點、金鑰與模型。'}</p>`;

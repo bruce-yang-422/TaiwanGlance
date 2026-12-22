@@ -8,7 +8,7 @@ import { esc, taipeiNow } from './util.js';
 import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
 const $ = id => document.getElementById(id);
-const els = Object.fromEntries(['guideTitle','guideMeta','guideBody','marketRow','institutionsMeta','institutions',
+const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight','guideReminder','guideBody','marketRow','institutionsMeta','institutions',
   'marketOverviewSources','thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyGuide',
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow',
   'hourlyChart','weekCards','weatherSource','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
@@ -37,7 +37,8 @@ async function refresh(force = false) {
   try {
     const [finance, news, energy, weather] = await Promise.all(
       ['finance', 'news', 'energy', 'weather'].map(loadJson));
-    const guideChanged = !cache || cache.finance.fetchedAt !== finance.fetchedAt || cache.news.fetchedAt !== news.fetchedAt;
+    const guideChanged = !cache || cache.finance.fetchedAt !== finance.fetchedAt || cache.news.fetchedAt !== news.fetchedAt ||
+      cache.energy.fetchedAt !== energy.fetchedAt;
     cache = { finance, news, energy, weather };
     if (/^[\w.-]+\/[\w.-]+$/.test(finance.refreshRepository ?? '')) {
       dataWorkflow.href = `https://github.com/${finance.refreshRepository}/actions/workflows/update-data.yml`;

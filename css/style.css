@@ -43,7 +43,7 @@ main, .topbar, .tabs, footer {
 }
 
 main, .panel-column { display: grid; gap: 12px; align-content: start; min-width: 0; }
-section[id] { scroll-margin-top: 14px; }
+section[id] { scroll-margin-top: 52px; }
 a { color: inherit; text-underline-offset: .2em; }
 a:hover { color: var(--accent); }
 
@@ -63,7 +63,7 @@ a:hover { color: var(--accent); }
 }
 .topbar { justify-content: space-between; min-height: 56px; }
 .topbar time { color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tabs { margin-bottom: 14px; }
+.tabs { position: sticky; top: 0; z-index: 2; margin-bottom: 10px; padding-block: 4px; background: var(--bg); }
 
 button, .tabs a, .toolbar-link {
   border: 1px solid var(--border);
@@ -87,7 +87,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .hero, .dashboard { display: grid; align-items: start; gap: 12px; }
 .hero { grid-template-columns: minmax(0, 1fr) 252px; }
 .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#weather { align-self: end; }
+#weather { align-self: stretch; }
 
 .card {
   min-width: 0;
@@ -103,8 +103,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .up { color: var(--up); }
 .down { color: var(--down); }
 .guide p { margin: 6px 0; }
+.guide-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; }
+#guideDate { color: var(--accent); font-size: 12px; font-weight: 700; }
+.guide-headline { font-size: 18px; font-weight: 750; margin: 10px 0 5px; }
+.guide-night, .guide-alert { padding: 7px 11px; border-radius: 9px; background: var(--card2); }
+.guide-night strong { margin-right: 5px; }
+.guide-alert { background: color-mix(in srgb, var(--accent) 13%, var(--card)); }
+.guide-alert strong { display: inline-block; color: #231908; background: var(--accent); border-radius: 999px; padding: 0 7px; margin-right: 4px; }
 .guide-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
 mark { padding: 0 3px; border-radius: 3px; background: var(--hl); color: var(--text); font-weight: 650; }
+.guide mark, .energy-guide mark { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.guide mark.up { background: color-mix(in srgb, var(--up) 17%, var(--card)); color: var(--up); }
+.guide mark.down { background: color-mix(in srgb, var(--down) 17%, var(--card)); color: var(--down); }
 
 .calendar {
   aspect-ratio: 3 / 4;
@@ -182,10 +192,9 @@ mark { padding: 0 3px; border-radius: 3px; background: var(--hl); color: var(--t
 .watch-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .watch-column { display: grid; align-content: start; gap: 14px; min-width: 0; }
 .watch-group { min-width: 0; }
-.watch-notes { margin: 0 0 4px; padding: 8px 10px; border-radius: 8px; background: var(--card2); font-size: 12px; }
-.watch-notes > div + div { margin-top: 4px; }
-.watch-notes dt { color: var(--text); font-weight: 650; }
-.watch-notes dd { margin: 0; color: var(--muted); }
+.watch-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
+.watch-notes { margin: 0 0 5px; }
+.watch-average { font-variant-numeric: tabular-nums; }
 .watch-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .watch-row .price { display: flex; align-items: center; gap: 5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .watch-row .price > div { text-align: right; }

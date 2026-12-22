@@ -150,8 +150,17 @@ export function renderWeather(w, els) {
   const dailyDescription = dayIndex >= 0 ? conditions(daily, dayIndex)[1] : '—';
   const change = slots.at(-1)?.temperature - slots[0]?.temperature;
   const trend = change < -1 ? '，接下來氣溫下降' : change > 1 ? '，接下來氣溫回升' : '';
-  els.hourlyChart.innerHTML = (dailyDescription !== '—' ? `<p class="weather-outlook">${esc(dailyDescription)}${trend}。</p>` : '') +
-    renderTemperatureChart(slots);
+  const today = f?.outlook?.[dateToday];
+  const forecastIndex = hourly?.time?.indexOf(currentHour) ?? -1;
+  const hourlySummary = hourly?.weather_summary?.[forecastIndex];
+  const hourlyRainProbability = hourly?.rain_probability?.[forecastIndex];
+  const rain = Number.isFinite(hourlyRainProbability) ? `逐 3 小時降雨機率 ${fmt(hourlyRainProbability)}%`
+    : Number.isFinite(today?.rainProbability) ? `白天降雨機率 ${fmt(today.rainProbability)}%` : '';
+  const uv = Number.isFinite(today?.uvIndex) ? `紫外線指數 ${fmt(today.uvIndex)}${today.uvLevel ? `（${today.uvLevel}）` : ''}` : '';
+  const outlook = hourlySummary || (dailyDescription !== '—' ? `${dailyDescription}${trend}。` : '');
+  const details = [rain, uv].filter(Boolean).join('・');
+  els.hourlyChart.innerHTML = (outlook ? `<p class="weather-outlook">${esc(outlook)}</p>` : '') +
+    (details ? `<p class="weather-outlook weather-probability">${esc(details)}</p>` : '') + renderTemperatureChart(slots);
 
   if (!daily?.time?.some(date => date >= dateToday)) {
     els.weekCards.innerHTML = '<p class="weather-empty">一週預報暫時無法取得</p>';

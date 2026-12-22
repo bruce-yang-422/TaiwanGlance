@@ -63,9 +63,10 @@ async function generateGuide(request, response) {
     return json(response, upstream.status, { error: `OpenAI API 回應 ${upstream.status}` });
   }
   const data = await upstream.json();
-  const text = data.choices?.[0]?.message?.content;
+  const choice = data.choices?.[0];
+  const text = choice?.message?.content;
   if (typeof text !== 'string' || !text.trim()) return json(response, 502, { error: 'OpenAI API 未回傳導讀內容' });
-  json(response, 200, { text });
+  json(response, 200, { text, finishReason: choice.finish_reason });
 }
 
 const server = createServer(async (request, response) => {
