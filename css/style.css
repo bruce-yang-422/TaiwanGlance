@@ -99,7 +99,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 #watchlist { grid-area: watch; container-type: inline-size; }
 #energy { grid-area: energy; }
 #weather { grid-area: weather; align-self: stretch; }
-.traffic-cameras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.traffic-cameras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; }
 .traffic-camera { min-width: 0; }
 .camera-slot { aspect-ratio: 16 / 9; }
 .camera-screen { position: relative; overflow: hidden; aspect-ratio: 16 / 9; background: #0d1013; border: 1px solid var(--border); border-radius: 9px; }
@@ -467,7 +467,6 @@ svg text { font-size: 10px; fill: var(--muted); }
 }
 
 @media (max-width: 590px) {
-  .traffic-cameras { grid-template-columns: 1fr; }
   :root { --page-gutter: 12px; }
   .hero, .guide-sections { grid-template-columns: 1fr; }
   .calendar { order: -1; width: min(216px, 100%); justify-self: center; }
