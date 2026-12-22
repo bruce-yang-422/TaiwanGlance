@@ -2,7 +2,7 @@ import { renderCalendar } from './calendar.js';
 import { renderOverview, renderFinance, renderEnergy, renderWatch } from './finance.js';
 import { renderNews } from './news.js';
 import { renderWeather } from './weather.js';
-import { isIntraday, renderGuide, loadSettings, saveSettings } from './guide.js';
+import { GUIDE_CACHE_KEY, isIntraday, renderGuide, renderGuideContext, renderSavedGuide, loadSettings, saveSettings } from './guide.js';
 import { AI_PROVIDERS } from './ai-providers.mjs';
 import { esc, taipeiNow } from './util.js';
 import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
@@ -43,10 +43,17 @@ async function loadJson(name) {
 let cache = null;
 let lastRead = 0;
 let refreshing = false;
+let guideRequested = true;
 const refreshButton = $('refreshBtn');
 const dataWorkflow = $('dataWorkflow');
 let returningFromWorkflow = false;
 dataWorkflow.onclick = () => { returningFromWorkflow = true; };
+function updateGuideIfRequested() {
+  if (!guideRequested || !cache || document.visibilityState !== 'visible') return;
+  guideRequested = false;
+  renderGuide(cache, els);
+}
+
 async function refresh(force = false) {
   if (refreshing || (!force && Date.now() - lastRead < 30 * 60 * 1000)) return;
   refreshing = true;
@@ -55,8 +62,6 @@ async function refresh(force = false) {
   try {
     const [finance, news, energy, weather] = await Promise.all(
       ['finance', 'news', 'energy', 'weather'].map(loadJson));
-    const guideChanged = !cache || cache.finance.fetchedAt !== finance.fetchedAt || cache.news.fetchedAt !== news.fetchedAt ||
-      cache.energy.fetchedAt !== energy.fetchedAt;
     cache = { finance, news, energy, weather };
     if (/^[\w.-]+\/[\w.-]+$/.test(finance.refreshRepository ?? '')) {
       dataWorkflow.href = `https://github.com/${finance.refreshRepository}/actions/workflows/update-data.yml`;
@@ -69,14 +74,15 @@ async function refresh(force = false) {
     els.updatedAt.textContent = `資料抓取 ${new Date(finance.fetchedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`;
     renderFinance(finance, els);
     renderEnergy(energy, els);
-    renderNews(news, els);
+    renderNews(news, els, finance);
     renderWeather(weather, els);
     updateSources(cache);
-    if (guideChanged) renderGuide(cache, els);
+    renderGuideContext(cache, els);
+    updateGuideIfRequested();
     lastRead = Date.now();
   } catch (e) {
     els.updatedAt.textContent = '資料更新失敗';
-    if (!lastRead) els.guideBody.textContent = `${e.message}。本機預覽請先執行 node scripts/fetch-data.mjs。`;
+    if (!lastRead && !renderSavedGuide(els)) els.guideBody.textContent = `${e.message}。本機預覽請先執行 node scripts/fetch-data.mjs。`;
   } finally {
     refreshing = false;
     refreshButton.disabled = false;
@@ -89,13 +95,19 @@ refreshButton.onclick = () => refresh(true);
 // 關注清單增刪（存 localStorage）
 const watchForm = $('watchAdd');
 watchForm.elements.group.innerHTML = WATCH_GROUPS.map(group => `<option value="${group.id}">${esc(group.title)}</option>`).join('');
+const updateWatch = watch => {
+  saveWatch(watch);
+  if (cache) {
+    renderWatch(cache.finance, els);
+    renderNews(cache.news, els, cache.finance);
+  }
+};
 document.addEventListener('click', e => {
   const code = e.target.dataset?.remove;
   if (!code) return;
   const watch = Object.fromEntries(Object.entries(loadWatch())
     .map(([id, codes]) => [id, codes.filter(symbol => symbol !== code)]));
-  saveWatch(watch);
-  if (cache) renderWatch(cache.finance, els);
+  updateWatch(watch);
 });
 watchForm.onsubmit = e => {
   e.preventDefault();
@@ -107,8 +119,7 @@ watchForm.onsubmit = e => {
   e.currentTarget.reset();
   if (Object.values(w).some(codes => codes.includes(code))) return;
   w[group].push(code);
-  saveWatch(w);
-  if (cache) renderWatch(cache.finance, els);
+  updateWatch(w);
 };
 
 // 設定（AI 導讀金鑰）
@@ -179,7 +190,7 @@ settingsForm.onsubmit = event => {
   if (event.submitter?.value === 'cancel') return;
   saveDraftProfile();
   saveSettings(settingsDraft);
-  if (cache) renderGuide(cache, els);
+  if (cache) renderGuide(cache, els, { onlyIfEmpty: true });
 };
 
 const weekday = '日一二三四五六';
@@ -190,22 +201,48 @@ function updateClock() {
   const n = taipeiNow();
   const day = `${n.getMonth() + 1}/${n.getDate()}`;
   clock.textContent = `${day}（週${weekday[n.getDay()]}） ${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}（台北）`;
-  if (calendarDay !== day) {
+  const dayChanged = calendarDay !== day;
+  if (dayChanged) {
     calendarDay = day;
     renderCalendar($('calendarCard'));
   }
   const nextMode = isIntraday(n);
-  if (cache && nextMode !== intraday) renderGuide(cache, els);
+  if (cache && (nextMode !== intraday || dayChanged)) renderGuideContext(cache, els);
   intraday = nextMode;
 }
+const guideIdleTime = 60 * 60 * 1000;
+let lastActivity = Date.now();
+function recordActivity() {
+  const now = Date.now();
+  const wasIdle = now - lastActivity >= guideIdleTime;
+  lastActivity = now;
+  if (!wasIdle) return false;
+  guideRequested = true;
+  refresh(true);
+  return true;
+}
+
+for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) {
+  document.addEventListener(type, event => {
+    if (event.isTrusted && document.visibilityState === 'visible') recordActivity();
+  }, { passive: true });
+}
+
+window.addEventListener('storage', event => {
+  if (event.key === GUIDE_CACHE_KEY && event.newValue) renderSavedGuide(els, true);
+});
 updateClock();
+renderSavedGuide(els);
 refresh();
 setInterval(updateClock, 60_000);
 setInterval(() => refresh(), 60 * 60 * 1000); // 每小時更新，不做高頻輪詢
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     updateClock();
-    refresh(returningFromWorkflow);
+    if (!recordActivity()) {
+      if (!refreshing) updateGuideIfRequested();
+      refresh(returningFromWorkflow);
+    }
     returningFromWorkflow = false;
   }
 });

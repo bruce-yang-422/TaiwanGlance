@@ -1,5 +1,6 @@
 import { fmt, signed, cls, esc, lineChart, sparkline } from './util.js';
 import { currentWeather } from './weather.js';
+import { latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
 
 const watchSymbols = new Map(WATCH_GROUPS.flatMap(({ symbols }) =>
@@ -30,14 +31,17 @@ const fxLabel = value => dateLabel(value) || formatUpdate(value);
 const snapshotDelay = finance => finance.intraday?.source?.match(/（([^）]*)）$/)?.[1];
 const snapshotTime = quote => {
   if (!quote?.time) return '';
-  if (quote.date) return `${dateLabel(quote.date)} ${quote.time}`;
-  return new Date(quote.time).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' });
+  if (/^\d{2}:\d{2}(?::\d{2})?$/.test(quote.time)) return quote.time;
+  const instant = new Date(quote.time);
+  if (!Number.isFinite(instant.getTime())) return '';
+  return instant.toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
 };
 const returnPercent = quote => Number.isFinite(quote?.change) && quote.close - quote.change > 0
   ? quote.change / (quote.close - quote.change) * 100 : null;
 
 export function renderOverview({ finance: f, energy, weather }, els) {
   const taiex = f.taiexHistory?.at(-1), tpex = f.tpexHistory?.at(-1);
+  const cashDay = latestCashDay(f);
   const intra = f.intraday?.items?.t00;
   const futures = f.futures?.night ?? f.futures?.day;
   const current = currentWeather(weather);
@@ -57,18 +61,19 @@ export function renderOverview({ finance: f, energy, weather }, els) {
     Number.isFinite(current.humidity) && `濕度 ${fmt(current.humidity, 0)}%`,
   ].filter(Boolean).join('・');
   els.marketRow.innerHTML = [
-    stat(`加權指數 ${dateLabel(taiex?.date)}`, fmt(taiex?.close, 0), changeHtml(taiex?.change, taiex?.close - taiex?.change, 0)),
-    stat(`櫃買指數 ${dateLabel(tpex?.date)}`, fmt(tpex?.close),
+    stat(`加權指數 ${marketDateBadge(taiex?.date, cashDay)}`, fmt(taiex?.close, 0), changeHtml(taiex?.change, taiex?.close - taiex?.change, 0)),
+    stat(`櫃買指數 ${marketDateBadge(tpex?.date, cashDay)}`, fmt(tpex?.close),
       [changeHtml(tpex?.change, tpex?.close - tpex?.change), f.retainedFrom?.tpexHistory && '沿用前次資料'].filter(Boolean).join('・')),
-    stat(`台指期${f.futures?.night ? '夜盤' : '日盤'} ${dateLabel(futures?.date)}`, fmt(futures?.last, 0), changeHtml(futures?.change, futures?.last - futures?.change, 0)),
-    stat('美元／台幣', fmt(f.fx?.usdTwd, 3), crosses || (fxTime ? `匯率資料 ${fxTime}` : '')),
-    stat(`原油 WTI ${dateLabel(latestWti?.date)}`, latestWti ? `$${fmt(latestWti.wti)}` : '—', oilSub, cls(crudeChange)),
-    stat(`${current.icon} 新北市泰山區 ${esc(current.description === '—' ? '' : current.description)}`,
+    stat(`台指期${f.futures?.night ? '夜盤' : '日盤'} ${marketDateBadge(futures?.date, cashDay, { prefix: f.futures?.night ? '歸屬日 ' : '' })}`, fmt(futures?.last, 0),
+      [changeHtml(futures?.change, futures?.last - futures?.change, 0), f.futures?.night && '該交易日日盤前的夜盤'].filter(Boolean).join('・')),
+    stat(`美元／台幣 ${marketDateBadge(f.fx?.updated, '', { previous: '上次公布' })}`, fmt(f.fx?.usdTwd, 3), crosses || (fxTime ? `匯率資料 ${fxTime}` : '')),
+    stat(`原油 WTI ${marketDateBadge(latestWti?.date, '', { previous: '上次公布' })}`, latestWti ? `$${fmt(latestWti.wti)}` : '—', oilSub, cls(crudeChange)),
+    stat(`${current.icon} 新北市泰山區 ${esc(current.description === '—' ? '' : current.description)} ${marketDateBadge(current.time, '', { previous: '較早資料' })}`,
       Number.isFinite(current.temperature) ? `<span class="market-current-temp">${fmt(current.temperature, 0)}°C</span>` : '—', weatherSub),
   ].join('');
   const intradayNote = intra?.price ? [
     `盤中加權（快照） ${fmt(intra.price)}`, changeHtml(intra.prevClose ? intra.price - intra.prevClose : null, intra.prevClose),
-    esc(snapshotTime(intra)), esc(snapshotDelay(f)),
+    marketDateBadge(intra.date || intra.time, cashDay, { previous: '較早快照' }), esc(snapshotTime(intra)), esc(snapshotDelay(f)),
   ].filter(Boolean).join('・') : '';
   els.marketOverviewNote.innerHTML = [
     '指數與期貨為已公布行情。',
@@ -78,6 +83,7 @@ export function renderOverview({ finance: f, energy, weather }, els) {
 
 export function renderFinance(f, els) {
   const taiex = f.taiexHistory?.at(-1);
+  const cashDay = latestCashDay(f);
   const futures = f.futures || {};
   const b = f.stockBreadth || f.stocks?.breadth || {};
   const hist = f.taiexHistory || [];
@@ -97,7 +103,6 @@ export function renderFinance(f, els) {
   const marginChange = marginAmount ? margin.marginAmountChange / 1e8 : margin?.marginChange;
   const marginBalance = marginAmount ? margin.marginAmount / 1e8 : margin?.marginLots;
   const marginUnit = marginAmount ? '億元' : '張';
-  const shortDate = dateLabel(f.stocks?.date).slice(5);
   const advancingOrDeclining = (b.up ?? 0) + (b.down ?? 0);
   const breadthRatio = advancingOrDeclining ? b.up / advancingOrDeclining : null;
   const breadthNote = breadthRatio == null ? '' :
@@ -105,7 +110,7 @@ export function renderFinance(f, els) {
   els.breadthBar.innerHTML = breadthRatio == null ? '' : `
     <div class="breadth-track" style="--advancing:${breadthRatio * 100}%"></div>
     <div class="breadth-key muted"><span>上漲 ${fmt(breadthRatio * 100, 0)}%</span>
-      <span>${dateLabel(b.date ?? f.stocks?.date)} 收盤</span><span>下跌 ${fmt((1 - breadthRatio) * 100, 0)}%</span></div>`;
+      <span>${marketDateBadge(b.date ?? f.stocks?.date, cashDay)} 收盤</span><span>下跌 ${fmt((1 - breadthRatio) * 100, 0)}%</span></div>`;
   els.thermoMeta.textContent = updateLabel(f.fetchedAt);
   els.thermometer.innerHTML = [
     stat(f.stockBreadth ? '漲跌家數（上市股票）' : '漲跌家數', `<span class="${cls((b.up ?? 0) - (b.down ?? 0))}">${fmt(b.up, 0)} 漲 / ${fmt(b.down, 0)} 跌</span>`, breadthNote),
@@ -115,14 +120,14 @@ export function renderFinance(f, els) {
       volRatio != null ? `${dateLabel(taiex.date)}・${volRatio > 1.15 ? '量能高於近 20 日平均' : volRatio < 0.85 ? '量能低於近 20 日平均' : '量能接近近 20 日平均'}`
         : taiex?.value ? '近 20 日成交資料不足' : ''),
     stat('0050 vs 0051 漲跌差距', spread != null ? `<span class="${cls(spread)}">${signed(spread)} 個百分點</span>` : '—',
-      spread == null ? '等候兩檔 ETF 的同日收盤資料' : `0050 ${signed(largeCap)}%・0051 ${signed(midCap)}%（${shortDate} 資料）・${spreadNote}`),
+      spread == null ? '等候兩檔 ETF 的同日收盤資料' : `0050 ${signed(largeCap)}%・0051 ${signed(midCap)}%・${marketDateBadge(f.stocks?.date, cashDay, { short: true })}・${spreadNote}`),
     stat('外資台指期淨部位',
       f.foreignFutures?.netOI != null ? `<span class="${cls(f.foreignFutures.netOI)}">${signed(f.foreignFutures.netOI, 0)} 口</span>` : '—',
       f.foreignFutures?.netOI != null ? `${f.foreignFutures.netOI < 0 ? '淨空單' : f.foreignFutures.netOI > 0 ? '淨多單' : '淨部位持平'}・${dateLabel(f.foreignFutures.date)}` : ''),
     stat('Put/Call 未平倉比', f.putCall?.oiRatio != null ? `${fmt(f.putCall.oiRatio, 0)}%` : '—',
       f.putCall?.oiRatio != null ? `賣權／買權未平倉口數比・${dateLabel(f.putCall.date)}` : ''),
     stat('台指期夜盤與加權收盤差距', closingSpread != null ? `<span class="${cls(closingSpread)}">${signed(closingSpread, 0)} 點</span>` : '—',
-      closingSpread != null ? `${dateLabel(night.date)} 台指期夜盤與加權指數收盤比較` : '等候同一交易日的兩筆行情'),
+      closingSpread != null ? `${marketDateBadge(night.date, cashDay, { prefix: '歸屬日 ' })}・與該交易日的加權收盤比較` : '等候同一交易日的兩筆行情'),
     stat('美元／台幣', fmt(f.fx?.usdTwd, 3), fxLabel(f.fx?.updated)),
     stat(marginAmount ? '融資餘額增減' : '融資張數增減',
       marginChange != null ? `<span class="${cls(marginChange)}">${signed(marginChange, marginAmount ? 1 : 0)} ${marginUnit}</span>（餘額 ${fmt(marginBalance, 0)} ${marginUnit}）` : '—',
@@ -171,13 +176,14 @@ export function renderFinance(f, els) {
       ${changeText}<span class="muted">${margin.shortLots != null ? `・融券 ${fmt(margin.shortLots, 0)} 張` : ''}${margin.date ? `・${dateLabel(margin.date)}` : ''}</span>
     </p>`);
   }
-  const sessions = quote => quote?.last == null ? '—'
-    : `${fmt(quote.last)} ${percentChange(returnPercent({ close: quote.last, change: quote.change }), 2)}`;
+  const sessions = (quote, night = false) => quote?.last == null ? '—'
+    : `${fmt(quote.last)} ${percentChange(returnPercent({ close: quote.last, change: quote.change }), 2)}
+      <div class="muted">${marketDateBadge(quote.date, cashDay, { short: true, prefix: night ? '歸屬日 ' : '' })}</div>`;
   const contracts = futures.contracts ?? { TX: futures };
   els.futuresTable.innerHTML = `
     <table class="market-table"><thead><tr><th scope="col">契約</th><th scope="col">日盤</th><th scope="col">夜盤</th></tr></thead>
       <tbody>${Object.entries({ TX: '台指期', TE: '電子期', TF: '金融期' }).filter(([code]) => contracts[code]?.day || contracts[code]?.night)
-        .map(([code, label]) => `<tr><th scope="row">${label}</th><td>${sessions(contracts[code].day)}</td><td>${sessions(contracts[code].night)}</td></tr>`).join('') || '<tr><td colspan="3">目前無期貨行情</td></tr>'}</tbody>
+        .map(([code, label]) => `<tr><th scope="row">${label}</th><td>${sessions(contracts[code].day)}</td><td>${sessions(contracts[code].night, true)}</td></tr>`).join('') || '<tr><td colspan="3">目前無期貨行情</td></tr>'}</tbody>
     </table>`;
   els.chipsMeta.textContent = updateLabel(f.fetchedAt);
   els.chips.innerHTML = [
@@ -191,6 +197,7 @@ export function renderFinance(f, els) {
 
 export function renderWatch(f, els) {
   const watch = loadWatch();
+  const cashDay = latestCashDay(f);
   const intra = f.intraday?.items || {};
   els.watchMeta.textContent = [
     f.stocks?.date && '盤後收盤',
@@ -198,41 +205,47 @@ export function renderWatch(f, els) {
     snapshotDelay(f),
     f.retainedFrom?.otcWatch && '上櫃行情沿用前次資料',
   ].filter(Boolean).join('・');
-  const row = code => {
+  const quoteFor = code => {
     const listed = f.stocks?.watch?.[code];
     const s = listed ?? f.otcWatch?.[code], i = intra[code];
-    const price = i?.price ?? s?.close;
-    const change = i?.price ? (i.prevClose ? i.price - i.prevClose : null) : s?.change;
+    const closeDay = marketDay(s?.date ?? (listed ? f.stocks?.date : ''));
+    const intradayDay = marketDay(i?.date || i?.time);
+    // 同日已有正式收盤價時採收盤。較新的盤中快照可先補足尚未更新的個股收盤資料。
+    const snapshot = Number.isFinite(i?.price) && (!Number.isFinite(s?.close) || Boolean(intradayDay && intradayDay > closeDay));
+    const price = snapshot ? i.price : s?.close;
+    const change = snapshot ? (Number.isFinite(i.prevClose) ? i.price - i.prevClose : null) : s?.change;
+    return { code, listed, s, i, snapshot, price, change, date: snapshot ? intradayDay : closeDay };
+  };
+  const row = ({ code, listed, s, i, snapshot, price, change, date }, referenceDay) => {
     const base = price != null && change != null ? price - change : null;
     const symbol = esc(code);
     const reference = watchSymbols.get(code);
     const name = reference?.name || s?.name || i?.name;
     const market = s ? (listed ? '上市' : '上櫃') : '';
-    const date = i?.price ? snapshotTime(i) : dateLabel(s?.date ?? (listed ? f.stocks?.date : ''));
     return `<div class="watch-row"><div>${name ? `<strong>${esc(name)}</strong> <span class="muted">${symbol} ${market}</span>` : symbol}
         ${reference?.role ? `<div class="muted">${esc(reference.role)}</div>` : ''}
-        ${date ? `<div class="muted">${esc(date)}</div>` : ''}</div>
-      <div class="price"><div><div>${fmt(price)} ${i?.price ? '<small class="muted">快照</small>' : ''}</div>
+        ${date ? `<div class="muted">${marketDateBadge(date, referenceDay, { previous: snapshot ? '較早快照' : '最近交易日' })}${snapshot ? ` ${esc(snapshotTime(i))}` : ''}</div>` : ''}</div>
+      <div class="price"><div><div>${fmt(price)} ${snapshot ? '<small class="muted">快照</small>' : ''}</div>
         <div class="watch-change">${changeHtml(change, base)}</div></div>
         <button type="button" data-remove="${symbol}" aria-label="移除 ${symbol}">移除</button></div></div>`;
   };
   const group = ({ id, title, indicator, focus }, index) => {
-    const quotes = watch[id].flatMap(code => {
-      const quote = f.stocks?.watch?.[code] ?? f.otcWatch?.[code];
-      const date = dateLabel(quote?.date ?? (f.stocks?.watch?.[code] ? f.stocks.date : null));
-      const change = returnPercent(quote);
-      return date && change != null ? [{ date, change }] : [];
-    });
-    const date = quotes.map(quote => quote.date).sort().at(-1);
-    const matching = quotes.filter(quote => quote.date === date);
-    const average = matching.length ? matching.reduce((sum, quote) => sum + quote.change, 0) / matching.length : null;
+    const quotes = watch[id].map(quoteFor);
+    const date = quotes.map(quote => quote.date).sort().at(-1) || '';
+    const referenceDay = cashDay > date ? cashDay : date;
+    const sameDay = quotes.filter(quote => date && quote.date === date && Number.isFinite(quote.price));
+    const useSnapshots = !sameDay.some(quote => !quote.snapshot);
+    const changes = sameDay.filter(quote => quote.snapshot === useSnapshots)
+      .map(quote => returnPercent({ close: quote.price, change: quote.change })).filter(Number.isFinite);
+    const average = changes.length ? changes.reduce((sum, change) => sum + change, 0) / changes.length : null;
+    const dateBadge = marketDateBadge(date, referenceDay, { short: true, previous: useSnapshots ? '較早快照' : '最近交易日' });
     return `
     <section class="watch-group" aria-labelledby="watch-${id}" data-watch-group="${id}">
       <div class="watch-heading"><h3 id="watch-${id}">${index + 1}. ${esc(title)}</h3>
-        ${average == null ? '' : `<span class="watch-average muted">${date.slice(5)} 平均 ${percentChange(average, 2)}${matching.length < watch[id].length ? `・${matching.length} 檔` : ''}</span>`}
+        ${average == null ? '' : `<span class="watch-average muted">${dateBadge} ${useSnapshots ? '快照平均' : '收盤平均'} ${percentChange(average, 2)}${changes.length < quotes.length ? `・${changes.length}/${quotes.length} 檔` : ''}</span>`}
       </div>
       <p class="watch-notes muted">觀察 ${esc(indicator)}。${esc(focus)}</p>
-      ${watch[id].map(row).join('') || '<p class="muted">尚無項目</p>'}
+      ${quotes.map(quote => row(quote, referenceDay)).join('') || '<p class="muted">尚無項目</p>'}
     </section>`;
   };
   const groups = WATCH_GROUPS.map(group);

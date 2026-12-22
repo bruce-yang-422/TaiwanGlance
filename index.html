@@ -100,23 +100,38 @@
     <div class="traffic-cameras">
       <article class="traffic-camera" aria-labelledby="camera-taishan">
         <h3 id="camera-taishan">泰山區 中山路、貴子路</h3>
-        <div class="camera-screen">
+        <div class="camera-slot"><div class="camera-screen">
           <video aria-labelledby="camera-taishan" muted playsinline preload="none" data-stream="https://cctvatis2.ntpc.gov.tw/hls/C000106/live.m3u8"></video>
+          <button type="button" class="camera-preview-open" tabindex="-1" aria-label="放大泰山影像" hidden></button>
           <div class="camera-overlay"><p class="muted" role="status"></p><button type="button" hidden>播放即時影像</button></div>
-        </div>
+          <div class="camera-actions"><button type="button" class="camera-reload" hidden>重新載入</button><button type="button" class="camera-expand" hidden>放大</button></div>
+        </div></div>
         <a class="camera-source muted" href="https://atis.ntpc.gov.tw/ATIS/ShowFrame4CCTV/C000106" target="_blank" rel="noopener" aria-label="在新北市交通局網站開啟泰山區中山路、貴子路影像">開啟來源畫面</a>
       </article>
       <article class="traffic-camera" aria-labelledby="camera-wugu">
         <h3 id="camera-wugu">五股區 成泰路、新五路</h3>
-        <div class="camera-screen">
+        <div class="camera-slot"><div class="camera-screen">
           <video aria-labelledby="camera-wugu" muted playsinline preload="none" data-stream="https://cctvatis4.ntpc.gov.tw/hls/C000285/live.m3u8"></video>
+          <button type="button" class="camera-preview-open" tabindex="-1" aria-label="放大五股影像" hidden></button>
           <div class="camera-overlay"><p class="muted" role="status"></p><button type="button" hidden>播放即時影像</button></div>
-        </div>
+          <div class="camera-actions"><button type="button" class="camera-reload" hidden>重新載入</button><button type="button" class="camera-expand" hidden>放大</button></div>
+        </div></div>
         <a class="camera-source muted" href="https://atis.ntpc.gov.tw/ATIS/ShowFrame4CCTV/C000285" target="_blank" rel="noopener" aria-label="在新北市交通局網站開啟五股區成泰路、新五路影像">開啟來源畫面</a>
       </article>
     </div>
   </section>
 </main>
+
+<dialog class="camera-dialog" id="cameraDialog" aria-labelledby="cameraDialogTitle">
+  <div class="camera-dialog-head">
+    <h2 id="cameraDialogTitle"></h2>
+    <div class="camera-dialog-actions">
+      <a class="muted" id="cameraDialogSource" target="_blank" rel="noopener">開啟來源畫面</a>
+      <form method="dialog"><button type="submit" autofocus>關閉</button></form>
+    </div>
+  </div>
+  <div id="cameraDialogScreen"></div>
+</dialog>
 
 <dialog id="settingsDialog">
   <form method="dialog" id="settingsForm">

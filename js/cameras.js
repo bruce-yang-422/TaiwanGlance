@@ -1,4 +1,14 @@
 let hlsLibrary;
+const dialog = document.getElementById('cameraDialog');
+const dialogTitle = document.getElementById('cameraDialogTitle');
+const dialogSource = document.getElementById('cameraDialogSource');
+const dialogScreen = document.getElementById('cameraDialogScreen');
+let restoreScreen;
+dialog.addEventListener('close', () => {
+  const restore = restoreScreen;
+  restoreScreen = undefined;
+  restore?.();
+});
 
 function loadHls() {
   if (window.Hls) return Promise.resolve(window.Hls);
@@ -22,15 +32,19 @@ function loadHls() {
 }
 
 function mountCamera(card) {
+  const slot = card.querySelector('.camera-slot');
+  const screen = slot.querySelector('.camera-screen');
   const video = card.querySelector('video');
   const overlay = card.querySelector('.camera-overlay');
   const status = overlay.querySelector('[role="status"]');
   const button = overlay.querySelector('button');
+  const reload = card.querySelector('.camera-reload');
+  const expand = card.querySelector('.camera-expand');
+  const preview = card.querySelector('.camera-preview-open');
   let player, timer, playback;
   let started = false;
 
-  function fail(message) {
-    if (!playback) return;
+  function stop() {
     playback = null;
     clearTimeout(timer);
     player?.destroy();
@@ -41,6 +55,12 @@ function mountCamera(card) {
     }
     video.controls = false;
     overlay.hidden = false;
+    preview.hidden = true;
+  }
+
+  function fail(message) {
+    if (!playback) return;
+    stop();
     status.textContent = message;
     button.textContent = '重新播放';
     button.hidden = false;
@@ -57,7 +77,7 @@ function mountCamera(card) {
     });
   }
 
-  async function start() {
+  async function start(forceReload = false) {
     if (playback) return;
     started = true;
     const attempt = Symbol();
@@ -66,9 +86,10 @@ function mountCamera(card) {
     button.hidden = true;
     timer = setTimeout(() => fail('影像連線逾時'), 20_000);
     video.preload = 'auto';
-    const source = video.dataset.stream;
+    const source = new URL(video.dataset.stream);
+    if (forceReload) source.searchParams.set('reload', String(Date.now()));
     if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = source;
+      video.src = source.href;
       play();
       return;
     }
@@ -80,11 +101,30 @@ function mountCamera(card) {
       player.on(Hls.Events.ERROR, (_, error) => {
         if (error.fatal && playback === attempt) fail('即時影像暫時無法播放');
       });
-      player.loadSource(source);
+      player.loadSource(source.href);
       player.attachMedia(video);
     } catch {
       if (playback === attempt) fail('播放器載入失敗');
     }
+  }
+
+  function moveScreen(target) {
+    const wasPlaying = !video.paused;
+    target.append(screen);
+    if (wasPlaying) play();
+  }
+
+  function enlarge() {
+    if (dialog.open || restoreScreen) return;
+    dialogTitle.textContent = card.querySelector('h3').textContent;
+    dialogSource.href = card.querySelector('.camera-source').href;
+    restoreScreen = () => {
+      moveScreen(slot);
+      expand.focus({ preventScroll: true });
+    };
+    moveScreen(dialogScreen);
+    dialog.showModal();
+    if (!playback) start();
   }
 
   video.addEventListener('canplay', () => {
@@ -93,10 +133,20 @@ function mountCamera(card) {
     video.controls = true;
     if (video.paused) play();
   });
-  video.addEventListener('playing', () => { overlay.hidden = true; });
+  video.addEventListener('playing', () => {
+    overlay.hidden = true;
+    preview.hidden = false;
+  });
   video.addEventListener('error', () => fail('即時影像暫時無法播放'));
   button.hidden = false;
   button.onclick = () => playback ? play() : start();
+  reload.hidden = false;
+  reload.onclick = () => {
+    stop();
+    start(true);
+  };
+  expand.hidden = false;
+  expand.onclick = preview.onclick = enlarge;
   return () => { if (!started) start(); };
 }
 

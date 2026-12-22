@@ -101,11 +101,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 #weather { grid-area: weather; align-self: stretch; }
 .traffic-cameras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .traffic-camera { min-width: 0; }
+.camera-slot { aspect-ratio: 16 / 9; }
 .camera-screen { position: relative; overflow: hidden; aspect-ratio: 16 / 9; background: #0d1013; border: 1px solid var(--border); border-radius: 9px; }
 .camera-screen video { display: block; width: 100%; height: 100%; }
+.camera-preview-open { position: absolute; inset: 0 0 42px; width: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: zoom-in; }
 .camera-overlay { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; padding: 12px; text-align: center; }
 .camera-overlay[hidden], .camera-overlay p:empty { display: none; }
 .camera-overlay p { margin: 0 0 7px; color: #b1bdcb; }
+.camera-actions { position: absolute; inset: 8px 8px auto auto; z-index: 1; display: flex; gap: 5px; }
+.camera-actions button { padding: 3px 8px; color: #f4f6fa; border-color: #ffffff55; background: #152030e6; font-size: 12px; }
 .camera-source { display: inline-block; margin-top: 6px; }
 
 .card {
@@ -168,6 +172,12 @@ mark { padding: 0 3px; border-radius: 3px; background: var(--hl); color: var(--t
 .market-overview .stat .sub.up { color: var(--up); }
 .market-overview .stat .sub.down { color: var(--down); }
 .market-current-temp { color: var(--accent); }
+.market-date { display: inline-flex; max-width: 100%; flex-wrap: wrap; align-items: baseline; gap: 0 4px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.market-date time, .market-date > span { white-space: nowrap; }
+.market-date > span { padding-inline: 4px; border-radius: 4px; background: var(--card2); }
+.market-date-earlier { color: var(--text); }
+.market-date-earlier > span { background: color-mix(in srgb, var(--accent) 24%, var(--card)); }
+.guide-night .market-date { margin-inline: 5px; }
 .market-overview-note { margin: 10px 4px 0; }
 .market-intraday-note { display: block; margin-top: 3px; }
 .stat { min-width: 0; font-variant-numeric: tabular-nums; }
@@ -268,6 +278,11 @@ input, select {
 }
 .news-list .meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
 .news-category { display: inline-block; border: 1px solid var(--border); border-radius: 99px; padding: 0 5px; }
+.news-keywords { display: flex; flex-wrap: wrap; gap: 3px 5px; margin: 4px 0; }
+.news-keyword { padding: 0 6px; border-radius: 4px; font-size: 11px; color: var(--text); }
+.news-keyword-watch { background: color-mix(in srgb, var(--accent) 22%, var(--card)); }
+.news-keyword-policy { background: color-mix(in srgb, #5799e2 24%, var(--card)); }
+.news-keyword-local { background: color-mix(in srgb, var(--down) 23%, var(--card)); }
 
 .weather-card {
   --weather-warm: #ffbf2e;
@@ -380,6 +395,11 @@ dialog { max-width: 440px; width: calc(100% - 32px); border: 1px solid var(--bor
 dialog::backdrop { background: #0009; }
 dialog label { display: grid; gap: 4px; margin: 10px 0; }
 dialog label[hidden] { display: none; }
+.camera-dialog { width: calc(100% - 24px); max-width: min(1520px, calc((100dvh - 96px) * 16 / 9 + 24px)); max-height: calc(100% - 20px); padding: 12px; }
+.camera-dialog-head, .camera-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.camera-dialog-head { justify-content: space-between; margin-bottom: 8px; }
+.camera-dialog-head h2 { font-size: 15px; margin: 0; }
+.camera-dialog .camera-expand, .camera-dialog .camera-preview-open { display: none; }
 #modelInfo a { white-space: nowrap; }
 .dialog-actions { justify-content: flex-end; margin-top: 14px; }
 footer { margin-top: var(--layout-gap); padding-block: 12px 24px; border-top: 1px solid var(--border); }
