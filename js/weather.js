@@ -76,7 +76,7 @@ function renderAirQuality(w, currentHour, els) {
     .filter(([, value]) => Number.isFinite(value))
     .map(([label, value]) => `<span>${label} ${fmt(value, 1)} μg/m³</span>`).join('');
   els.aqiLine.innerHTML = Number.isFinite(aqi)
-    ? `<div class="weather-air-readings"><span><strong>新北市泰山區</strong> 空氣品質 AQI <b>${fmt(aqi, 0)}</b></span>
+    ? `<div class="weather-air-readings"><span><strong>${esc(w.placeName ?? '新北市泰山區')}</strong> 空氣品質 AQI <b>${fmt(aqi, 0)}</b></span>
        <span>（${quality}）</span>${particles}<time datetime="${esc(currentHour)}+08:00">${formatLocal(currentHour)}</time></div>`
     : '<p>空氣品質資料暫時無法取得</p>';
 }
@@ -101,8 +101,9 @@ export function renderWeather(w, els) {
   const now = taipeiStamp();
   const dateToday = now.slice(0, 10);
   const currentHour = now.slice(0, 13) + ':00';
-  const update = formatTaipei(w.fetchedAt).slice(5);
-  els.weatherMeta.textContent = update ? `更新 ${update}` : '';
+  const api = f?.hourly?.source === 'cwa-opendata';
+  const update = formatTaipei(f?.hourly?.fetchedAt ?? w.fetchedAt).slice(5);
+  els.weatherMeta.textContent = [api && '逐時 CWA API', update && `更新 ${update}`].filter(Boolean).join('・');
   renderAirQuality(w, currentHour, els);
   renderEarthquakes(w.earthquakes, els);
 
@@ -118,7 +119,7 @@ export function renderWeather(w, els) {
       Number.isFinite(humidity) && `濕度 ${fmt(humidity, 0)}%`,
       Number.isFinite(hourlyRain) && hourlyRain > 0 && `時雨量 ${fmt(hourlyRain, 1)} mm`,
     ].filter(Boolean).join('・');
-    els.weatherNow.innerHTML = `<div class="weather-place"><strong>新北市泰山區</strong>
+    els.weatherNow.innerHTML = `<div class="weather-place"><strong>${esc(w.placeName ?? '新北市泰山區')}</strong>
       <time datetime="${esc(time)}+08:00">${hasReading ? '' : '預報 '}${formatLocal(time)}</time></div>
       <div class="weather-reading">${weatherSymbol(icon)}
         <b class="weather-current-temp" style="color:${temperatureColor(temperature)}">${degrees(temperature)}C</b>

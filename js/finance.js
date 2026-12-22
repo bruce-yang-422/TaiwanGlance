@@ -68,7 +68,7 @@ export function renderOverview({ finance: f, energy, weather }, els) {
       [changeHtml(futures?.change, futures?.last - futures?.change, 0), f.futures?.night && '該交易日日盤前的夜盤'].filter(Boolean).join('・')),
     stat(`美元／台幣 ${marketDateBadge(f.fx?.updated, '', { previous: '上次公布' })}`, fmt(f.fx?.usdTwd, 3), crosses || (fxTime ? `匯率資料 ${fxTime}` : '')),
     stat(`原油 WTI ${marketDateBadge(latestWti?.date, '', { previous: '上次公布' })}`, latestWti ? `$${fmt(latestWti.wti)}` : '—', oilSub, cls(crudeChange)),
-    stat(`${current.icon} 新北市泰山區 ${esc(current.description === '—' ? '' : current.description)} ${marketDateBadge(current.time, '', { previous: '較早資料' })}`,
+    stat(`${current.icon} ${esc(weather.placeName ?? '新北市泰山區')} ${esc(current.description === '—' ? '' : current.description)} ${marketDateBadge(current.time, '', { previous: '較早資料' })}`,
       Number.isFinite(current.temperature) ? `<span class="market-current-temp">${fmt(current.temperature, 0)}°C</span>` : '—', weatherSub),
   ].join('');
   const intradayNote = intra?.price ? [

@@ -11,6 +11,7 @@ build/
 !.env.example
 *.pem
 *.key
+taiwanglance-settings*.json
 
 # scripts/fetch-data.mjs 產生的資料
 /data/local/

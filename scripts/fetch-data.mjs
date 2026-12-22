@@ -6,6 +6,7 @@ import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { loadCwaWeather } from './cwa-weather.mjs';
 import { loadLocalEnv } from './local-env.mjs';
 import { DEFAULT_WATCH_CODES } from '../js/watchlist.mjs';
+import { WEATHER_PLACES } from '../js/cwa-weather.mjs';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (TaiwanGlance data fetcher)' };
 const forPages = process.argv.includes('--pages');
@@ -378,15 +379,28 @@ async function earthquakes() {
 }
 
 async function weather() {
-  const [weather, air, seismic] = await Promise.all([
-    loadCwaWeather(get, now, forPages ? undefined : process.env.CWA_API_KEY),
-    get('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=25.06&longitude=121.42&hourly=us_aqi,pm2_5,pm10&timezone=Asia%2FTaipei')
-      .then(aqi => ({ aqi }), error => ({ error })),
+  const sharedSources = new Map();
+  const sharedGet = (url, ...options) => {
+    if (!sharedSources.has(url)) sharedSources.set(url, get(url, ...options));
+    return sharedSources.get(url);
+  };
+  async function district(place) {
+    const { latitude, longitude } = place;
+    const [forecast, air] = await Promise.all([
+      loadCwaWeather(sharedGet, now, forPages ? undefined : process.env.CWA_API_KEY?.trim(), place),
+      get(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}&hourly=us_aqi,pm2_5,pm10&timezone=Asia%2FTaipei`)
+        .then(aqi => ({ aqi }), error => ({ error })),
+    ]);
+    if (air.error) forecast.errors.push(`aqi: ${air.error.message}`);
+    return { ...forecast, aqi: air.aqi };
+  }
+  const [taishan, luzhou, seismic] = await Promise.all([
+    district(WEATHER_PLACES.taishan), district(WEATHER_PLACES.luzhou),
     earthquakes().then(earthquakes => ({ earthquakes }), error => ({ error })),
   ]);
-  if (air.error) weather.errors.push(`aqi: ${air.error.message}`);
-  if (seismic.error) weather.errors.push(`earthquakes: ${seismic.error.message}`);
-  return { fetchedAt: now.toISOString(), ...weather, aqi: air.aqi, earthquakes: seismic.earthquakes };
+  const errors = [...taishan.errors, ...luzhou.errors.map(error => `蘆洲區 ${error}`)];
+  if (seismic.error) errors.push(`earthquakes: ${seismic.error.message}`);
+  return { fetchedAt: now.toISOString(), ...taishan, locations: { luzhou }, earthquakes: seismic.earthquakes, errors };
 }
 
 // 公開部署只讀 dist/data，避免把倉庫裡的個人版快照混入 Pages。

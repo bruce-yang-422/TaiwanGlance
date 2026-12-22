@@ -4,24 +4,7 @@ import { cls, esc, fmt, signed, taipeiNow } from './util.js';
 import { latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
 import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from './ai-providers.mjs';
-
-export const SETTINGS_KEY = 'tg-settings';
-export const loadSettings = () => {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
-    const guideEnabled = saved?.guideEnabled === true;
-    if (saved?.profiles && (Object.hasOwn(AI_PROVIDERS, saved.provider) || saved.provider === 'custom')) return { ...saved, guideEnabled };
-    if (saved) {
-      const endpoint = saved.endpoint?.trim().replace(/\/$/, '');
-      const match = Object.entries(AI_PROVIDERS).find(([, config]) => config.endpoint === endpoint);
-      const provider = endpoint ? match?.[0] ?? 'custom' : DEFAULT_AI_PROVIDER;
-      const { apiKey, model, workspaceId } = saved;
-      return { guideEnabled, provider, profiles: { [provider]: { apiKey, model, workspaceId, endpoint } } };
-    }
-  } catch { /* 瀏覽器設定讀取失敗時使用預設供應商。 */ }
-  return { guideEnabled: false, provider: DEFAULT_AI_PROVIDER, profiles: {} };
-};
-export const saveSettings = s => localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+import { loadSettings } from './preferences.mjs';
 
 export const isIntraday = (n = taipeiNow()) => {
   const mins = n.getHours() * 60 + n.getMinutes();

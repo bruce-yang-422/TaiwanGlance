@@ -408,6 +408,13 @@ dialog label[hidden] { display: none; }
 dialog .guide-setting { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .guide-setting input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 #guideProviderSettings { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.settings-section { margin: 14px 0 0; padding: 8px 0 0; border: 0; border-top: 1px solid var(--border); min-inline-size: 0; }
+.settings-section legend, .settings-section summary { font-weight: 650; }
+.settings-section summary { cursor: pointer; }
+.settings-section p { margin: 5px 0 0; }
+.settings-section p:empty { display: none; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.weather-places { margin-bottom: 10px; }
 .camera-dialog { width: calc(100% - 24px); max-width: min(1520px, calc((100dvh - 96px) * 16 / 9 + 24px)); max-height: calc(100% - 20px); padding: 12px; }
 .camera-dialog-head, .camera-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .camera-dialog-head { justify-content: space-between; margin-bottom: 8px; }

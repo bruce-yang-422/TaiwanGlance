@@ -2,8 +2,10 @@ import { renderCalendar } from './calendar.js';
 import { renderOverview, renderFinance, renderEnergy, renderWatch } from './finance.js';
 import { renderNews } from './news.js';
 import { renderWeather } from './weather.js';
-import { GUIDE_CACHE_KEY, SETTINGS_KEY, cancelGuide, isIntraday, renderGuide, renderGuideContext, renderSavedGuide, loadSettings, saveSettings } from './guide.js';
+import { GUIDE_CACHE_KEY, cancelGuide, isIntraday, renderGuide, renderGuideContext, renderSavedGuide } from './guide.js';
 import { AI_PROVIDERS } from './ai-providers.mjs';
+import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES, cwaTownUrl, loadCwaHourly, validCwaKey } from './cwa-weather.mjs';
+import { SETTINGS_KEY, exportPreferences, importPreferences, loadSettings, saveSettings } from './preferences.mjs';
 import { esc, taipeiNow } from './util.js';
 import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
@@ -13,6 +15,14 @@ const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow',
   'hourlyChart','weekCards','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
 const optionalSources = $('sources').querySelectorAll('[data-source]');
+const weatherPlaces = $('weatherPlaces');
+weatherPlaces.replaceChildren(...Object.entries(WEATHER_PLACES).map(([id, place]) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.value = id;
+  button.textContent = place.name;
+  return button;
+}));
 
 function updateSources({ finance, news, energy, weather }) {
   const snapshot = finance.intraday?.source ?? '';
@@ -50,6 +60,65 @@ const refreshButton = $('refreshBtn');
 const dataWorkflow = $('dataWorkflow');
 let returningFromWorkflow = false;
 dataWorkflow.onclick = () => { returningFromWorkflow = true; };
+const cwaForecasts = new Map();
+let activeCwaKey = '';
+
+function paintWeather({ weatherPlace }, entry) {
+  const place = WEATHER_PLACES[weatherPlace];
+  const base = weatherPlace === DEFAULT_WEATHER_PLACE ? cache.weather : cache.weather.locations?.[weatherPlace];
+  const weather = { fetchedAt: cache.weather.fetchedAt, earthquakes: cache.weather.earthquakes, ...base, placeName: `新北市${place.name}`, cwaTownUrl: cwaTownUrl(place) };
+  if (entry?.hourly) weather.forecast = { ...weather.forecast, hourly: entry.hourly };
+  $('weatherTitle').textContent = `氣象環境・${place.name}`;
+  $('cwaSource').href = weather.cwaTownUrl;
+  $('cwaSource').textContent = `中央氣象署${place.name}預報`;
+  $('cwaStatus').textContent = entry?.status ?? '';
+  for (const button of weatherPlaces.children) button.setAttribute('aria-pressed', button.value === weatherPlace);
+  renderOverview({ ...cache, weather }, els);
+  renderWeather(weather, els);
+  updateSources({ ...cache, weather });
+}
+
+function updateWeather(settings = loadSettings(), force = false) {
+  if (!cache) return;
+  const { cwaApiKey, weatherPlace } = settings;
+  if (activeCwaKey !== cwaApiKey) {
+    for (const entry of cwaForecasts.values()) entry.controller?.abort();
+    cwaForecasts.clear();
+    activeCwaKey = cwaApiKey;
+  }
+  const previous = cwaForecasts.get(weatherPlace);
+  const canFetch = cwaApiKey && !previous?.controller && (force || !previous || Date.now() - previous.checkedAt >= 60 * 60 * 1000);
+  if (!canFetch) {
+    paintWeather(settings, previous);
+    return;
+  }
+  const place = WEATHER_PLACES[weatherPlace];
+  const controller = new AbortController();
+  const pending = { controller, hourly: previous?.hourly, status: `正在讀取${place.name}逐時預報…` };
+  cwaForecasts.set(weatherPlace, pending);
+  paintWeather(settings, pending);
+  loadCwaHourly(cwaApiKey, place, { browser: true, signal: controller.signal }).then(
+    hourly => ({ hourly: { ...hourly, fetchedAt: new Date().toISOString() }, status: `${place.name}逐時預報已使用 CWA API。` }),
+    error => ({ status: /^HTTP 40[13]$/.test(error.message) ? 'CWA 金鑰驗證失敗，已使用公開預報。'
+      : 'CWA API 暫時無法取得資料，已使用公開預報。' }),
+  ).then(result => {
+    if (controller.signal.aborted) return;
+    cwaForecasts.set(weatherPlace, { ...result, checkedAt: Date.now() });
+    const current = loadSettings();
+    if (current.weatherPlace === weatherPlace && current.cwaApiKey === cwaApiKey) paintWeather(current, result);
+  });
+}
+
+weatherPlaces.onclick = event => {
+  const id = event.target.closest('button')?.value;
+  if (!Object.hasOwn(WEATHER_PLACES, id)) return;
+  const settings = loadSettings();
+  if (settings.weatherPlace === id) return;
+  settings.weatherPlace = id;
+  saveSettings(settings);
+  updateWeather(settings);
+};
+
 function updateGuideIfRequested() {
   if (!guideEnabled || !guideRequested || !cache || document.visibilityState !== 'visible') return;
   guideRequested = false;
@@ -95,13 +164,11 @@ async function refresh(force = false) {
       dataWorkflow.removeAttribute('href');
       dataWorkflow.hidden = true;
     }
-    renderOverview(cache, els);
     els.updatedAt.textContent = `資料抓取 ${new Date(finance.fetchedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`;
     renderFinance(finance, els);
     renderEnergy(energy, els);
     renderNews(news, els, finance);
-    renderWeather(weather, els);
-    updateSources(cache);
+    updateWeather(loadSettings(), force);
     if (guideEnabled) renderGuideContext(cache, els);
     updateGuideIfRequested();
     lastRead = Date.now();
@@ -147,14 +214,18 @@ watchForm.onsubmit = e => {
   updateWatch(w);
 };
 
-// 設定（AI 導讀）
+// 設定與備份
 const dialog = $('settingsDialog');
 const settingsForm = $('settingsForm');
 const fields = settingsForm.elements;
 const guideProviderSettings = $('guideProviderSettings');
+const settingsFile = $('settingsFile');
+const backupStatus = $('backupStatus');
+fields.weatherPlace.replaceChildren(...Object.entries(WEATHER_PLACES).map(([id, place]) => new Option(place.name, id)));
 fields.provider.replaceChildren(...Object.entries(AI_PROVIDERS).map(([id, config]) => new Option(config.name, id)),
   new Option('自訂（OpenAI 相容）', 'custom'));
 let settingsDraft;
+let watchDraft;
 function updateGuideSetting() {
   guideProviderSettings.hidden = !fields.guideEnabled.checked;
   guideProviderSettings.disabled = !fields.guideEnabled.checked;
@@ -205,11 +276,31 @@ function saveDraftProfile() {
     ...(provider === 'claude' && { workspaceId: fields.workspaceId.value.trim() }),
   };
 }
-$('settingsBtn').onclick = () => {
-  settingsDraft = loadSettings();
+function showSettings() {
   fields.guideEnabled.checked = settingsDraft.guideEnabled;
+  fields.weatherPlace.value = settingsDraft.weatherPlace;
+  fields.cwaApiKey.value = settingsDraft.cwaApiKey;
+  fields.cwaApiKey.setCustomValidity('');
   updateGuideSetting();
   showProviderSettings(settingsDraft.provider);
+}
+
+function readSettingsDraft() {
+  settingsDraft.guideEnabled = fields.guideEnabled.checked;
+  settingsDraft.weatherPlace = fields.weatherPlace.value;
+  settingsDraft.cwaApiKey = fields.cwaApiKey.value.trim();
+  saveDraftProfile();
+  const key = settingsDraft.cwaApiKey;
+  fields.cwaApiKey.setCustomValidity(key && !validCwaKey(key) ? '請輸入以 CWA- 開頭的有效格式授權碼。' : '');
+  return fields.cwaApiKey.reportValidity();
+}
+
+$('settingsBtn').onclick = () => {
+  settingsDraft = loadSettings();
+  watchDraft = null;
+  fields.includeApiKeys.checked = false;
+  backupStatus.textContent = '';
+  showSettings();
   dialog.showModal();
 };
 fields.provider.onchange = () => {
@@ -219,11 +310,49 @@ fields.provider.onchange = () => {
 };
 fields.modelPreset.onchange = updateModelFields;
 fields.guideEnabled.onchange = updateGuideSetting;
+fields.cwaApiKey.oninput = () => fields.cwaApiKey.setCustomValidity('');
+
+$('exportSettings').onclick = () => {
+  if (!settingsForm.reportValidity() || !readSettingsDraft()) return;
+  const text = exportPreferences(settingsDraft, watchDraft ?? loadWatch(), fields.includeApiKeys.checked);
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'taiwanglance-settings.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  backupStatus.textContent = '已匯出 JSON。';
+};
+
+$('importSettings').onclick = () => settingsFile.click();
+settingsFile.onchange = async () => {
+  const file = settingsFile.files[0];
+  settingsFile.value = '';
+  if (!file) return;
+  const originalDraft = settingsDraft;
+  try {
+    const input = await file.text();
+    if (!dialog.open || settingsDraft !== originalDraft) return;
+    const imported = importPreferences(input, loadSettings());
+    settingsDraft = imported.settings;
+    watchDraft = imported.watch;
+    showSettings();
+    backupStatus.textContent = settingsDraft.provider === 'custom'
+      ? '已讀取備份，請核對自訂 API 端點，按「儲存」後套用。' : '已讀取備份，按「儲存」後套用。';
+  } catch (error) {
+    if (dialog.open && settingsDraft === originalDraft) backupStatus.textContent = error.message;
+  }
+};
+
 settingsForm.onsubmit = event => {
   if (event.submitter?.value === 'cancel') return;
-  settingsDraft.guideEnabled = fields.guideEnabled.checked;
-  saveDraftProfile();
+  if (!readSettingsDraft()) {
+    event.preventDefault();
+    return;
+  }
+  if (watchDraft) updateWatch(watchDraft);
   saveSettings(settingsDraft);
+  updateWeather(settingsDraft);
   if (settingsDraft.guideEnabled && guideEnabled && cache) renderGuide(cache, els, { onlyIfEmpty: true });
   syncGuideSettings(settingsDraft.guideEnabled);
 };
@@ -265,7 +394,11 @@ for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstar
 }
 
 window.addEventListener('storage', event => {
-  if (event.key === SETTINGS_KEY || event.key === null) syncGuideSettings(loadSettings().guideEnabled, false);
+  if (event.key === SETTINGS_KEY || event.key === null) {
+    const settings = loadSettings();
+    syncGuideSettings(settings.guideEnabled, false);
+    updateWeather(settings);
+  }
   if (guideEnabled && event.key === GUIDE_CACHE_KEY && event.newValue) renderSavedGuide(els, true);
 });
 updateClock();

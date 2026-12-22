@@ -83,7 +83,8 @@
     </section>
 
     <section id="weather" class="card weather-card">
-      <div class="card-head"><h2>氣象環境・泰山區</h2><span class="muted" id="weatherMeta"></span></div>
+      <div class="card-head"><h2 id="weatherTitle">氣象環境・泰山區</h2><span class="muted" id="weatherMeta"></span></div>
+      <div class="news-tabs weather-places" id="weatherPlaces" role="group" aria-label="氣象地區"></div>
       <div id="weatherNow" class="weather-now"></div>
       <h3 class="sr-only">逐時溫度趨勢</h3><div id="hourlyChart"></div>
       <h3 class="sr-only">一週預報</h3><div class="week" id="weekCards"></div>
@@ -157,6 +158,24 @@
       <label id="modelIdSetting" hidden>自訂模型代號<input name="model" pattern="\S+" autocapitalize="none" spellcheck="false"></label>
       <label id="workspaceSetting" hidden>Claude Workspace ID（選填）<input name="workspaceId" placeholder="wrkspc_…" autocapitalize="none" spellcheck="false"></label>
     </fieldset>
+    <fieldset class="settings-section">
+      <legend>氣象</legend>
+      <label>預設地區<select name="weatherPlace"></select></label>
+      <label>中央氣象署（CWA）開放資料 API<input name="cwaApiKey" type="password" placeholder="CWA-…" autocomplete="off" spellcheck="false" aria-describedby="cwaHelp cwaStatus"></label>
+      <p class="muted" id="cwaHelp">填入授權碼後，泰山與蘆洲會優先使用氣象署逐時預報 API。<a href="https://opendata.cwa.gov.tw/" target="_blank" rel="noopener">申請授權碼</a></p>
+      <p class="muted" id="cwaStatus" role="status"></p>
+    </fieldset>
+    <details class="settings-section" id="backupSettings">
+      <summary>偏好設定備份</summary>
+      <label class="guide-setting"><input name="includeApiKeys" type="checkbox">匯出時包含 API 金鑰</label>
+      <p class="muted">備份包含偏好設定與關注清單。若勾選金鑰，檔案會以明文保存，請妥善保管。</p>
+      <div class="backup-actions">
+        <button id="exportSettings" type="button">匯出 JSON</button>
+        <button id="importSettings" type="button">匯入 JSON</button>
+        <input id="settingsFile" type="file" accept=".json,application/json" hidden>
+      </div>
+      <p id="backupStatus" class="muted" role="status"></p>
+    </details>
     <div class="dialog-actions">
       <button value="cancel" formnovalidate>取消</button>
       <button id="settingsSave" value="save">儲存</button>
@@ -198,7 +217,7 @@
     <section>
       <h3>氣象、空品與地震</h3>
       <ul>
-        <li data-source="cwa" hidden><a href="https://www.cwa.gov.tw/V8/C/W/Town/Town.html?TID=6501600">中央氣象署泰山區預報</a></li>
+        <li data-source="cwa" hidden><a id="cwaSource" href="https://www.cwa.gov.tw/V8/C/W/Town/Town.html?TID=6501600">中央氣象署泰山區預報</a></li>
         <li data-source="cwa-api" hidden><a href="https://opendata.cwa.gov.tw/dataset/all/F-D0047-069">氣象署逐時開放資料</a></li>
         <li data-source="open-meteo-weather" hidden><a href="https://open-meteo.com/en/docs">Open-Meteo 天氣</a></li>
         <li><a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo／CAMS</a>（<a href="https://open-meteo.com/en/license">CC BY 4.0</a>）</li>

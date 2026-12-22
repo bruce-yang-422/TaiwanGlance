@@ -1,7 +1,6 @@
+import { WEATHER_PLACES, cwaTownUrl, loadCwaHourly, numberOrNull, validCwaKey } from '../js/cwa-weather.mjs';
+
 const CWA_ORIGIN = 'https://www.cwa.gov.tw';
-const TOWN_ID = '6501600';
-const COUNTY_ID = TOWN_ID.slice(0, 2);
-export const CWA_TAISHAN_URL = `${CWA_ORIGIN}/V8/C/W/Town/Town.html?TID=${TOWN_ID}`;
 
 // 官網以單引號 JavaScript 物件傳送資料。只解析資料常值，不執行網路上的程式。
 function dataObject(script, name) {
@@ -14,10 +13,6 @@ function dataObject(script, name) {
   }));
 }
 
-function numberOrNull(value) {
-  const number = typeof value === 'string' && value.trim() ? Number(value) : value;
-  return Number.isFinite(number) ? number : null;
-}
 const timestamp = script => script.match(/^\/\/\s*Updated:\s*(\d{4}\/\d{2}\/\d{2})\s+(\d{2}:\d{2})/m)
   ?.slice(1).join('T').replaceAll('/', '-');
 const clock = value => /^\d{2}:\d{2}$/.test(value ?? '') ? value : null;
@@ -29,12 +24,12 @@ function completeDate(anchor, month, day) {
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
-function parseCurrent(script, anchor) {
+function parseCurrent(script, anchor, townId) {
   const timeLabel = dataObject(script, 'GT_Time').C;
-  const data = dataObject(script, 'GT')[TOWN_ID];
+  const data = dataObject(script, 'GT')[townId];
   const date = timeLabel?.match(/^(\d{1,2})\/(\d{1,2})\b/);
   const time = timeLabel?.match(/(\d{2}:\d{2})\s*$/)?.[1];
-  if (!date || !time || !data || numberOrNull(data.C_T) == null) throw new Error('缺少泰山區現況');
+  if (!date || !time || !data || numberOrNull(data.C_T) == null) throw new Error('缺少鄉鎮現況');
   return {
     time: `${completeDate(anchor, date[1], date[2])}T${time}`,
     temperature: numberOrNull(data.C_T),
@@ -46,10 +41,10 @@ function parseCurrent(script, anchor) {
   };
 }
 
-function parseHourly(script, anchor) {
+function parseHourly(script, anchor, townId) {
   const issuedAt = timestamp(script);
   const labels = dataObject(script, 'Time_3hr').C;
-  const town = dataObject(script, 'TempArray_3hr')[TOWN_ID];
+  const town = dataObject(script, 'TempArray_3hr')[townId];
   if (!labels?.length || !town?.C?.T || town.C.T.length !== labels.length) throw new Error('逐時預報資料不完整');
   const time = labels.map(label => {
     const match = label.match(/^(\d{1,2})\s+(\d{1,2})\/(\d{1,2})\b/);
@@ -64,10 +59,10 @@ function parseHourly(script, anchor) {
   };
 }
 
-function parseDaily(script, anchor) {
+function parseDaily(script, anchor, townId) {
   const issuedAt = timestamp(script);
   const labels = dataObject(script, 'Time_Week').C;
-  const town = dataObject(script, 'TempArray_Week')[TOWN_ID];
+  const town = dataObject(script, 'TempArray_Week')[townId];
   const temperatures = town?.C?.T;
   if (!labels?.length || !temperatures?.H || !temperatures?.L) throw new Error('一週預報資料不完整');
   const days = new Map();
@@ -110,62 +105,33 @@ function parseOutlook(html, anchor) {
   return outlook;
 }
 
-async function loadHourlyApi(apiKey) {
-  const url = new URL('https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-D0047-069');
-  url.searchParams.set('LocationName', '泰山區');
-  const response = await fetch(url, {
-    headers: { Authorization: apiKey }, redirect: 'error', signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const data = await response.json();
-  const town = data.records?.Locations?.flatMap(group => group.Location ?? [])
-    .find(location => location.LocationName === '泰山區');
-  const elements = new Map(town?.WeatherElement?.map(element => [element.ElementName, element.Time]));
-  const byTime = (name, field) => new Map(elements.get(name)?.map(row => [row.DataTime, row.ElementValue?.[0]?.[field]]));
-  const temperature = byTime('溫度', 'Temperature');
-  const apparent = byTime('體感溫度', 'ApparentTemperature');
-  const humidity = byTime('相對濕度', 'RelativeHumidity');
-  const intervals = (name, field, stamp) => elements.get(name)
-    ?.find(row => row.StartTime <= stamp && stamp < row.EndTime)?.ElementValue?.[0]?.[field] ?? null;
-  const stamps = [...temperature.keys()].filter(stamp => Number.isFinite(Date.parse(stamp)) && stamp.endsWith('+08:00')).sort();
-  if (!stamps.some(stamp => numberOrNull(temperature.get(stamp)) != null)) throw new Error('缺少泰山區逐時溫度');
-  return {
-    source: 'cwa-opendata',
-    time: stamps.map(stamp => stamp.slice(0, 16)),
-    temperature_2m: stamps.map(stamp => numberOrNull(temperature.get(stamp))),
-    apparent_temperature: stamps.map(stamp => numberOrNull(apparent.get(stamp))),
-    relative_humidity_2m: stamps.map(stamp => numberOrNull(humidity.get(stamp))),
-    weather_description: stamps.map(stamp => intervals('天氣現象', 'Weather', stamp)),
-    weather_summary: stamps.map(stamp => intervals('天氣預報綜合描述', 'WeatherDescription', stamp)),
-    rain_probability: stamps.map(stamp => numberOrNull(intervals('3小時降雨機率', 'ProbabilityOfPrecipitation', stamp))),
-  };
-}
-
-export async function loadCwaWeather(get, now, apiKey) {
+export async function loadCwaWeather(get, now, apiKey, place = WEATHER_PLACES.taishan) {
   const anchor = now.toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
-  const weekTable = `${CWA_ORIGIN}/V8/C/W/Town/MOD/Week/${TOWN_ID}_Week_PC.html`;
+  const { townId } = place;
+  const countyId = townId.slice(0, 2);
+  const weekTable = `${CWA_ORIGIN}/V8/C/W/Town/MOD/Week/${townId}_Week_PC.html`;
   const sources = {
-    current: [`${CWA_ORIGIN}/Data/js/GT/TableData_GT_T_${COUNTY_ID}.js`, parseCurrent],
-    hourly: [`${CWA_ORIGIN}/Data/js/3hr/ChartData_3hr_T_${COUNTY_ID}.js`, parseHourly],
-    daily: [`${CWA_ORIGIN}/Data/js/week/ChartData_Week_T_${COUNTY_ID}.js`, parseDaily],
+    current: [`${CWA_ORIGIN}/Data/js/GT/TableData_GT_T_${countyId}.js`, parseCurrent],
+    hourly: [`${CWA_ORIGIN}/Data/js/3hr/ChartData_3hr_T_${countyId}.js`, parseHourly],
+    daily: [`${CWA_ORIGIN}/Data/js/week/ChartData_Week_T_${countyId}.js`, parseDaily],
     outlook: [weekTable, parseOutlook],
   };
   const forecast = {};
   const errors = [];
   await Promise.all(Object.entries(sources).map(async ([part, [path, parse]]) => {
-    if (part === 'hourly' && apiKey && apiKey !== 'CWA-....') {
+    if (part === 'hourly' && validCwaKey(apiKey)) {
       try {
-        forecast[part] = await loadHourlyApi(apiKey);
+        forecast[part] = await loadCwaHourly(apiKey, place);
         return;
       } catch (err) {
         errors.push(`CWA OpenData: ${/^HTTP \d{3}$/.test(err.message) ? err.message : '無法讀取逐時預報'}，改讀公開預報頁`);
       }
     }
     try {
-      forecast[part] = parse(await get(path, 'text', true), anchor);
+      forecast[part] = parse(await get(path, 'text', true), anchor, townId);
     } catch (err) {
       errors.push(`CWA ${part}: ${err.message}`);
     }
   }));
-  return { source: '中央氣象署', cwaTownUrl: CWA_TAISHAN_URL, forecast, errors };
+  return { source: '中央氣象署', cwaTownUrl: cwaTownUrl(place), forecast, errors };
 }
