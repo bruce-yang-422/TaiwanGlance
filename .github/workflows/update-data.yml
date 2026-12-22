@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/update-data.yml'
-      - 'scripts/fetch-data.mjs'
+      - 'scripts/**'
       - 'index.html'
       - 'css/**'
       - 'js/**'

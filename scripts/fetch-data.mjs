@@ -3,6 +3,7 @@
 // 每小時抓取公開免註冊來源，輸出 data/*.json 供靜態頁面讀取。
 // 執行：node scripts/fetch-data.mjs
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
+import { loadCwaWeather } from './cwa-weather.mjs';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (TaiwanGlance data fetcher)' };
 const forPages = process.argv.includes('--pages');
@@ -42,8 +43,8 @@ function last30Days(rows, dateOf) {
   return days.filter(entry => entry.time >= cutoff).map(entry => entry.row);
 }
 
-const WATCHLIST = ['2330','2454','2317','2308','3711','2382','2881','2412','0050',
-  '1216','2912','5903','2727','2603','2610','1301','2002'];
+const WATCHLIST = ['2330','2454','2317','2308','3711','2382','2881','2412','0050','2303',
+  '1216','2912','5903','2727','2603','2610','1301','2002','2207','9921'];
 
 async function finance() {
   const out = { fetchedAt: now.toISOString(), errors: [] };
@@ -303,17 +304,14 @@ async function energy() {
   return out;
 }
 
-async function weather() { // 泰山區使用 Open-Meteo，另外附上中央氣象署原頁
-  const out = { fetchedAt: now.toISOString(), errors: [] };
-  try {
-    const j = await get('https://api.open-meteo.com/v1/forecast?latitude=25.06&longitude=121.42&hourly=temperature_2m,apparent_temperature,weather_code,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=Asia%2FTaipei&forecast_days=7');
-    out.forecast = j; out.source = 'Open-Meteo';
-  } catch (e) { out.errors.push(`forecast: ${e.message}`); }
-  try {
-    out.aqi = await get('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=25.06&longitude=121.42&hourly=us_aqi,pm2_5,pm10&timezone=Asia%2FTaipei');
-  } catch (e) { out.errors.push(`aqi: ${e.message}`); }
-  out.cwaTownUrl = 'https://www.cwa.gov.tw/V8/C/W/Town/Town.html?TID=6501600';
-  return out;
+async function weather() {
+  const [weather, air] = await Promise.all([
+    loadCwaWeather(get, now),
+    get('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=25.06&longitude=121.42&hourly=us_aqi,pm2_5,pm10&timezone=Asia%2FTaipei')
+      .then(aqi => ({ aqi }), error => ({ error })),
+  ]);
+  if (air.error) weather.errors.push(`aqi: ${air.error.message}`);
+  return { fetchedAt: now.toISOString(), ...weather, aqi: air.aqi };
 }
 
 // 公開部署只讀 dist/data，避免把倉庫裡的個人版快照混入 Pages。

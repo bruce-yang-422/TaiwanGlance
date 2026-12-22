@@ -2,8 +2,8 @@ import { fmt, signed, cls, esc, lineChart, sparkline } from './util.js';
 import { currentWeather } from './weather.js';
 
 export const DEFAULT_WATCH = {
-  tech: ['2330', '2454', '2317', '2308', '3711', '2382', '2881', '2412', '0050'],
-  life: ['1216', '2912', '5903', '2727', '2603', '2610', '1301', '2002'],
+  tech: ['2330', '2454', '2317', '2308', '3711', '2382', '2881', '2412', '0050', '2303'],
+  life: ['1216', '2912', '5903', '2727', '2603', '2610', '1301', '2002', '2207', '9921'],
 };
 export const loadWatch = () => {
   try { return JSON.parse(localStorage.getItem('tg-watch')) || structuredClone(DEFAULT_WATCH); }

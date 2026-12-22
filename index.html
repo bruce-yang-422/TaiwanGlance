@@ -52,42 +52,42 @@
     <article class="card"><div class="card-head"><h2>期貨與籌碼</h2><span class="muted" id="chipsMeta"></span></div>
       <div id="futuresTable"></div>
       <div class="grid chips" id="chips"></div></article>
-    <article class="card">
-      <div class="card-head"><h2>關注清單</h2><span class="muted" id="watchMeta"></span></div>
-      <div class="watch-groups">
-        <div><h3>科技權值組</h3><div id="watchTech"></div></div>
-        <div><h3>生活景氣組</h3><div id="watchLife"></div></div>
-      </div>
-      <form id="watchAdd" class="watch-add">
-        <input name="code" aria-label="股票代號" placeholder="股票代號，如 2609" maxlength="6" pattern="[0-9A-Za-z]{1,6}" required>
-        <select name="group"><option value="tech">科技權值組</option><option value="life">生活景氣組</option></select>
-        <button type="submit">加入</button>
-      </form>
-    </article>
-    <article class="card">
-      <div class="card-head"><h2>能源與原物料・近 30 天</h2><span class="muted" id="energyMeta"></span></div>
-      <div id="energyGuide" class="energy-guide"></div>
-      <div id="crudeChart"></div>
-      <div class="grid commodities" id="commodities"></div>
-      <div class="grid energy-life" id="energyLife"></div>
-    </article>
   </section>
 
-  <div class="panel-column">
-    <section id="news" class="card">
-      <div class="card-head"><h2>時事新聞</h2><span class="muted" id="newsMeta"></span></div>
-      <div class="news-tabs" id="newsTabs"></div>
-      <ul class="news-list" id="newsList"></ul>
-    </section>
+  <section id="news" class="card">
+    <div class="card-head"><h2>時事新聞</h2><span class="muted" id="newsMeta"></span></div>
+    <div class="news-tabs" id="newsTabs"></div>
+    <ul class="news-list" id="newsList"></ul>
+  </section>
 
-    <section id="weather" class="card">
-      <div class="card-head"><h2>氣象環境・泰山區</h2><span class="muted" id="weatherMeta"></span></div>
-      <div id="weatherNow" class="weather-now"></div>
-      <h3>逐時溫度趨勢</h3><div id="hourlyChart"></div>
-      <h3>一週預報</h3><div class="week" id="weekCards"></div>
-      <p class="muted" id="aqiLine"></p>
-    </section>
-  </div>
+  <section id="watchlist" class="card watchlist">
+    <div class="card-head"><h2>關注清單</h2><span class="muted" id="watchMeta"></span></div>
+    <div class="watch-groups">
+      <div><h3>科技權值組</h3><div id="watchTech"></div></div>
+      <div><h3>生活景氣組</h3><div id="watchLife"></div></div>
+    </div>
+    <form id="watchAdd" class="watch-add">
+      <input name="code" aria-label="股票代號" placeholder="股票代號，如 2609" maxlength="6" pattern="[0-9A-Za-z]{1,6}" required>
+      <select name="group" aria-label="關注清單分組"><option value="tech">科技權值組</option><option value="life">生活景氣組</option></select>
+      <button type="submit">加入</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>能源與原物料・近 30 天</h2><span class="muted" id="energyMeta"></span></div>
+    <div id="energyGuide" class="energy-guide"></div>
+    <div id="crudeChart"></div>
+    <div class="grid commodities" id="commodities"></div>
+    <div class="grid energy-life" id="energyLife"></div>
+  </section>
+
+  <section id="weather" class="card">
+    <div class="card-head"><h2>氣象環境・泰山區</h2><span class="muted" id="weatherMeta"></span></div>
+    <div id="weatherNow" class="weather-now"></div>
+    <h3>逐時溫度趨勢</h3><div id="hourlyChart"></div>
+    <h3>一週預報</h3><div class="week" id="weekCards"></div>
+    <p class="muted" id="aqiLine"></p>
+  </section>
   </div>
 </main>
 
