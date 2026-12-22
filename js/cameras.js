@@ -80,6 +80,11 @@ function mountCamera(card) {
   async function start(forceReload = false) {
     if (playback) return;
     started = true;
+    if (!navigator.onLine) {
+      status.textContent = '連線後即可觀看即時影像';
+      button.hidden = false;
+      return;
+    }
     const attempt = Symbol();
     playback = attempt;
     status.textContent = '連線中…';

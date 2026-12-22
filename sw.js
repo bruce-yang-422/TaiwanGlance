@@ -1,18 +1,46 @@
-// Service worker：快取殼層，data/*.json 永遠走網路（資料新鮮度優先）
-const CACHE = 'taiwanglance-v23';
 const scope = new URL(self.registration.scope);
-const SHELL = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icon.svg',
-  'js/app.js', 'js/util.js', 'js/calendar.js', 'js/finance.js', 'js/news.js', 'js/weather.js', 'js/weather-chart.js',
+const prefix = `taiwanglance-shell:${scope.pathname}:`;
+const release = 'v24'; // GitHub Pages 以部署的頁面檔案雜湊取代此版本。
+const cacheName = prefix + release;
+const legacyCache = /^taiwanglance-v\d+$/;
+const shell = [
+  './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icon.svg',
+  'icons/app-192.png', 'icons/app-512.png', 'icons/app-maskable-512.png', 'icons/apple-touch-icon.png',
+  'js/app.js', 'js/pwa.js', 'js/util.js', 'js/calendar.js', 'js/finance.js', 'js/news.js', 'js/weather.js', 'js/weather-chart.js',
   'js/guide.js', 'js/watchlist.mjs', 'js/ai-providers.mjs', 'js/cameras.js', 'js/market-time.js', 'js/preferences.mjs', 'js/cwa-weather.mjs',
-  'js/market-data.js', 'js/market-providers.mjs'];
-self.addEventListener('install', e => e.waitUntil(
-  caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(
-  Promise.all(['taiwanglance-v1', 'taiwanglance-v2', 'taiwanglance-v3', 'taiwanglance-v4', 'taiwanglance-v5', 'taiwanglance-v6', 'taiwanglance-v7', 'taiwanglance-v8', 'taiwanglance-v9', 'taiwanglance-v10', 'taiwanglance-v11', 'taiwanglance-v12', 'taiwanglance-v13', 'taiwanglance-v14', 'taiwanglance-v15', 'taiwanglance-v16', 'taiwanglance-v17', 'taiwanglance-v18', 'taiwanglance-v19', 'taiwanglance-v20', 'taiwanglance-v21', 'taiwanglance-v22'].map(key => caches.delete(key)))
-    .then(() => self.clients.claim())));
-self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
-  if (url.pathname.startsWith(scope.pathname + 'data/') || url.pathname.startsWith(scope.pathname + 'api/')) return;
-  e.respondWith(caches.open(CACHE).then(cache => cache.match(e.request)).then(hit => hit || fetch(e.request)));
+  'js/market-data.js', 'js/market-providers.mjs',
+].map(path => new URL(path, scope).href);
+const shellUrls = new Set(shell);
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll(shell.map(url => new Request(url, { cache: 'reload' })));
+    // 舊版頁面沒有套用新版按鈕，第一次遷移時讓新版接手。
+    if (self.registration.active && (await caches.keys()).some(name => legacyCache.test(name))) {
+      await self.skipWaiting();
+    }
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => name !== cacheName && (name.startsWith(prefix) || legacyCache.test(name)))
+      .map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('message', event => {
+  if (event.data?.type === 'ACTIVATE_UPDATE') event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET' || event.request.headers.has('range')) return;
+  const url = new URL(event.request.url);
+  url.search = '';
+  if (!shellUrls.has(url.href)) return;
+  event.respondWith(caches.match(url.href, { cacheName }).catch(() => undefined)
+    .then(response => response || fetch(event.request)));
 });

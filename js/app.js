@@ -7,6 +7,7 @@ import { AI_PROVIDERS } from './ai-providers.mjs';
 import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES, cwaTownUrl, loadCwaHourly, validCwaKey } from './cwa-weather.mjs';
 import { SETTINGS_KEY, exportPreferences, importPreferences, loadSettings, saveSettings } from './preferences.mjs';
 import { marketReadings, readMarketSettings, refreshMarketData, showMarketSettings } from './market-data.js';
+import { readDashboardData, setupPwa } from './pwa.js';
 import { esc, taipeiNow } from './util.js';
 import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
@@ -43,22 +44,30 @@ function updateSources({ finance, news, energy, weather }) {
 }
 
 const localPreview = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-async function loadJson(name) {
-  const options = { cache: 'no-cache' };
-  let r = await fetch(`data/${localPreview ? 'local/' : ''}${name}.json`, options);
-  if (localPreview && r.status === 404) r = await fetch(`data/${name}.json`, options);
-  if (!r.ok) throw new Error(`無法讀取 data/${name}.json（${r.status}）`);
-  return r.json();
-}
-
 let cache = null;
 let lastRead = 0;
 let refreshing = false;
+let usingSnapshots = false;
+let readFailed = false;
+let reconnectPending = false;
 let guideEnabled = false;
 let guideRequested = false;
 const guideCard = $('guideCard');
 const refreshButton = $('refreshBtn');
 const dataWorkflow = $('dataWorkflow');
+const connectionStatus = $('connectionStatus');
+
+function showConnectionStatus() {
+  let message = '';
+  if (!navigator.onLine) {
+    message = cache ? '目前離線，顯示上次取得的資料。' : '目前離線，連線後可下載資料。';
+  } else if (usingSnapshots || readFailed) {
+    message = cache ? '部分資料暫時無法更新，顯示上次取得的資料。' : '暫時無法取得儀表板資料。';
+  }
+  connectionStatus.textContent = message;
+  connectionStatus.hidden = !message;
+}
+
 let returningFromWorkflow = false;
 dataWorkflow.onclick = () => { returningFromWorkflow = true; };
 const cwaForecasts = new Map();
@@ -96,7 +105,8 @@ function updateWeather(settings = loadSettings(), force = false) {
     activeCwaKey = cwaApiKey;
   }
   const previous = cwaForecasts.get(weatherPlace);
-  const canFetch = cwaApiKey && !previous?.controller && (force || !previous || Date.now() - previous.checkedAt >= 60 * 60 * 1000);
+  const canFetch = navigator.onLine && cwaApiKey && !previous?.controller
+    && (force || !previous || Date.now() - previous.checkedAt >= 60 * 60 * 1000);
   if (!canFetch) {
     paintWeather(settings, previous);
     return;
@@ -129,7 +139,8 @@ weatherPlaces.onclick = event => {
 };
 
 function updateGuideIfRequested() {
-  if (!guideEnabled || !guideRequested || !cache || document.visibilityState !== 'visible') return;
+  if (!guideEnabled || !guideRequested || !cache || !navigator.onLine || usingSnapshots || readFailed
+    || document.visibilityState !== 'visible') return;
   guideRequested = false;
   renderGuide(cache, els);
 }
@@ -164,10 +175,14 @@ async function refresh(force = false) {
   refreshButton.disabled = true;
   refreshButton.textContent = '讀取中…';
   try {
-    refreshMarketData(loadSettings(), updateMarketView, force);
-    const [finance, news, energy, weather] = await Promise.all(
-      ['finance', 'news', 'energy', 'weather'].map(loadJson));
+    if (navigator.onLine) refreshMarketData(loadSettings(), updateMarketView, force);
+    const results = await Promise.all(
+      ['finance', 'news', 'energy', 'weather'].map(name => readDashboardData(name, localPreview)));
+    const [finance, news, energy, weather] = results.map(result => result.data);
+    usingSnapshots = results.some(result => result.fromSnapshot);
+    readFailed = false;
     cache = { finance, news, energy, weather };
+    showConnectionStatus();
     if (/^[\w.-]+\/[\w.-]+$/.test(finance.refreshRepository ?? '')) {
       dataWorkflow.href = `https://github.com/${finance.refreshRepository}/actions/workflows/update-data.yml`;
       dataWorkflow.hidden = false;
@@ -184,13 +199,18 @@ async function refresh(force = false) {
     if (guideEnabled) renderGuideContext(cache, els);
     updateGuideIfRequested();
     lastRead = Date.now();
-  } catch (e) {
-    els.updatedAt.textContent = '資料更新失敗';
-    if (guideEnabled && !lastRead && !renderSavedGuide(els)) els.guideBody.textContent = `${e.message}。本機預覽請先執行 node scripts/fetch-data.mjs。`;
+  } catch {
+    readFailed = true;
+    showConnectionStatus();
+    if (guideEnabled && !lastRead && !renderSavedGuide(els)) els.guideBody.textContent = '等候儀表板資料更新後產生導讀。';
   } finally {
     refreshing = false;
     refreshButton.disabled = false;
     refreshButton.textContent = '讀取最新';
+    if (reconnectPending) {
+      reconnectPending = false;
+      if (navigator.onLine) refresh(true);
+    }
   }
 }
 
@@ -366,8 +386,12 @@ settingsForm.onsubmit = event => {
   if (watchDraft) updateWatch(watchDraft);
   saveSettings(settingsDraft);
   updateWeather(settingsDraft);
-  refreshMarketData(settingsDraft, updateMarketView);
-  if (settingsDraft.guideEnabled && guideEnabled && cache) renderGuide(cache, els, { onlyIfEmpty: true });
+  if (navigator.onLine) {
+    refreshMarketData(settingsDraft, updateMarketView);
+    if (settingsDraft.guideEnabled && guideEnabled && cache && !usingSnapshots && !readFailed) {
+      renderGuide(cache, els, { onlyIfEmpty: true });
+    }
+  }
   syncGuideSettings(settingsDraft.guideEnabled);
 };
 
@@ -412,10 +436,20 @@ window.addEventListener('storage', event => {
     const settings = loadSettings();
     syncGuideSettings(settings.guideEnabled, false);
     updateWeather(settings);
-    refreshMarketData(settings, updateMarketView);
+    if (navigator.onLine) refreshMarketData(settings, updateMarketView);
   }
   if (guideEnabled && event.key === GUIDE_CACHE_KEY && event.newValue) renderSavedGuide(els, true);
 });
+window.addEventListener('offline', () => {
+  showConnectionStatus();
+  cancelGuide();
+});
+window.addEventListener('online', () => {
+  if (refreshing) reconnectPending = true;
+  else refresh(true);
+});
+setupPwa();
+showConnectionStatus();
 updateClock();
 syncGuideSettings(loadSettings().guideEnabled);
 refresh();
@@ -431,4 +465,3 @@ document.addEventListener('visibilitychange', () => {
     returningFromWorkflow = false;
   }
 });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

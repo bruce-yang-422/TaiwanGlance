@@ -48,7 +48,7 @@ The frontend is plain HTML, CSS, and JavaScript (ES modules) with no bundler. Mo
 - **Tear-off calendar** — Large date, weekday, Chinese lunar date (mapped to Chinese names in code rather than relying on each platform's `Intl` output), solar term, and a mini month view.
 - **AI briefing (optional, off by default)** — A plain-language summary of the day's market, energy, and news data, with gains in red and losses in green (Taiwan's convention). It never gives investment advice or predicts price moves. On weekdays from 09:00 to 13:30 it switches to a midday edition.
 - **Settings backup** — Export or import settings and the watchlist as JSON, optionally including API keys.
-- **PWA** — Installable on desktop and mobile. The service worker caches only the app shell; `data/` and `api/` always go to the network. Light and dark themes follow the system setting.
+- **PWA** — Use **安裝 App** (Install App) to add the dashboard to your desktop or home screen, or use Safari’s Share menu on iOS. The dashboard fetches current data when online and retains the last successful finance, news, energy, and weather downloads for offline viewing. Live cameras and API access require a connection. Select **套用新版** (Apply Update) when an update is ready. Light and dark themes follow the system setting.
 
 ## Architecture
 

@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f1419">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -18,6 +19,8 @@
     <span id="updatedAt" class="muted" role="status"></span>
     <button id="refreshBtn" type="button">讀取最新</button>
     <a id="dataWorkflow" class="toolbar-link" target="_blank" rel="noopener" title="在 GitHub Actions 選擇 Run workflow" hidden>手動更新</a>
+    <button id="installApp" type="button" hidden>安裝 App</button>
+    <button id="applyAppUpdate" type="button" hidden>套用新版</button>
     <button id="settingsBtn" type="button">設定</button>
   </div>
 </header>
@@ -27,6 +30,7 @@
   <a href="#news">時事新聞</a>
   <a href="#weather">氣象環境</a>
 </nav>
+<p id="connectionStatus" class="connection-status" role="status" hidden></p>
 
 <main class="guide-disabled">
   <section class="hero">
@@ -155,6 +159,14 @@
     </div>
   </div>
   <div id="cameraDialogScreen"></div>
+</dialog>
+
+<dialog id="installHelp" aria-labelledby="installTitle">
+  <form method="dialog">
+    <h2 id="installTitle">安裝台灣一覽</h2>
+    <p id="installInstructions"></p>
+    <div class="dialog-actions"><button>關閉</button></div>
+  </form>
 </dialog>
 
 <dialog id="settingsDialog">

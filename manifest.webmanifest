@@ -1,1 +1,16 @@
-{"background_color":"#0f1419","description":"台灣個人情勢儀表板：經濟金融、時事新聞、氣象環境，一個畫面掃一眼看懂就關掉。","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"icon.svg","type":"image/svg+xml"}],"lang":"zh-Hant","name":"TaiwanGlance 台灣一覽","short_name":"台灣一覽","start_url":".","theme_color":"#0f1419"}
+{
+  "name": "TaiwanGlance 台灣一覽",
+  "short_name": "台灣一覽",
+  "description": "台灣個人情勢儀表板，涵蓋經濟金融、時事新聞與氣象環境。",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1419",
+  "theme_color": "#0f1419",
+  "icons": [
+    { "src": "icons/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
