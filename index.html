@@ -62,13 +62,10 @@
 
   <section id="watchlist" class="card watchlist">
     <div class="card-head"><h2>關注清單</h2><span class="muted" id="watchMeta"></span></div>
-    <div class="watch-groups">
-      <div><h3>科技權值組</h3><div id="watchTech"></div></div>
-      <div><h3>生活景氣組</h3><div id="watchLife"></div></div>
-    </div>
+    <div id="watchGroups" class="watch-groups"></div>
     <form id="watchAdd" class="watch-add">
       <input name="code" aria-label="股票代號" placeholder="股票代號，如 2609" maxlength="6" pattern="[0-9A-Za-z]{1,6}" required>
-      <select name="group" aria-label="關注清單分組"><option value="tech">科技權值組</option><option value="life">生活景氣組</option></select>
+      <select name="group" aria-label="關注清單分組"></select>
       <button type="submit">加入</button>
     </form>
   </section>

@@ -1,15 +1,10 @@
 import { fmt, signed, cls, esc, lineChart, sparkline } from './util.js';
 import { currentWeather } from './weather.js';
+import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
 
-export const DEFAULT_WATCH = {
-  tech: ['2330', '2454', '2317', '2308', '3711', '2382', '2881', '2412', '0050', '2303'],
-  life: ['1216', '2912', '5903', '2727', '2603', '2610', '1301', '2002', '2207', '9921'],
-};
-export const loadWatch = () => {
-  try { return JSON.parse(localStorage.getItem('tg-watch')) || structuredClone(DEFAULT_WATCH); }
-  catch { return structuredClone(DEFAULT_WATCH); }
-};
-export const saveWatch = w => localStorage.setItem('tg-watch', JSON.stringify(w));
+const watchSymbols = new Map(WATCH_GROUPS.flatMap(({ symbols }) =>
+  symbols.map(([code, name, role]) => [code, { name, role }])));
+watchSymbols.set('0056', { name: '元大高股息', role: '防禦與存股資金指標' });
 
 const stat = (label, value, sub = '', subCls = '') =>
   `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div><div class="sub ${subCls}">${sub}</div></div>`;
@@ -140,17 +135,28 @@ export function renderWatch(f, els) {
     const change = i?.price ? (i.prevClose ? i.price - i.prevClose : null) : s?.change;
     const base = price != null && change != null ? price - change : null;
     const symbol = esc(code);
-    const name = s?.name || i?.name;
+    const reference = watchSymbols.get(code);
+    const name = reference?.name || s?.name || i?.name;
     const market = s ? (listed ? '上市' : '上櫃') : '';
     const date = i?.price ? snapshotTime(i) : (s?.date ?? (listed ? f.stocks?.date : ''));
     return `<div class="watch-row"><div>${name ? `<strong>${esc(name)}</strong> <span class="muted">${symbol} ${market}</span>` : symbol}
+        ${reference?.role ? `<div class="muted">${esc(reference.role)}</div>` : ''}
         ${date ? `<div class="muted">${esc(date)}</div>` : ''}</div>
       <div class="price"><div><div>${fmt(price)} ${i?.price ? '<small class="muted">快照</small>' : ''}</div>
         <div class="watch-change">${changeHtml(change, base)}</div></div>
         <button type="button" data-remove="${symbol}" aria-label="移除 ${symbol}">移除</button></div></div>`;
   };
-  els.watchTech.innerHTML = watch.tech.map(row).join('') || '<p class="muted">尚無項目</p>';
-  els.watchLife.innerHTML = watch.life.map(row).join('') || '<p class="muted">尚無項目</p>';
+  const group = ({ id, title, indicator, focus }) => `
+    <section class="watch-group" aria-labelledby="watch-${id}" data-watch-group="${id}">
+      <h3 id="watch-${id}">${esc(title)}</h3>
+      <dl class="watch-notes">
+        <div><dt>主要觀察指標</dt><dd>${esc(indicator)}</dd></div>
+        <div><dt>每天看盤重點</dt><dd>${esc(focus)}</dd></div>
+      </dl>
+      ${watch[id].map(row).join('') || '<p class="muted">尚無項目</p>'}
+    </section>`;
+  els.watchGroups.innerHTML = [WATCH_GROUPS.slice(0, 2), WATCH_GROUPS.slice(2)]
+    .map(groups => `<div class="watch-column">${groups.map(group).join('')}</div>`).join('');
 }
 
 const COMMODITY_NAMES = { gold: '黃金', copper: '銅', natgas: '天然氣', wheat: '小麥', soybean: '黃豆', corn: '玉米' };

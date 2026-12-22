@@ -4,6 +4,7 @@
 // 執行：node scripts/fetch-data.mjs
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { loadCwaWeather } from './cwa-weather.mjs';
+import { DEFAULT_WATCH_CODES } from '../js/watchlist.mjs';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (TaiwanGlance data fetcher)' };
 const forPages = process.argv.includes('--pages');
@@ -42,9 +43,6 @@ function last30Days(rows, dateOf) {
   const cutoff = days.at(-1)?.time - 29 * dayMs;
   return days.filter(entry => entry.time >= cutoff).map(entry => entry.row);
 }
-
-const WATCHLIST = ['2330','2454','2317','2308','3711','2382','2881','2412','0050','2303',
-  '1216','2912','5903','2727','2603','2610','1301','2002','2207','9921'];
 
 async function finance() {
   const out = { fetchedAt: now.toISOString(), errors: [] };
@@ -172,7 +170,7 @@ async function finance() {
   });
   if (!forPages) await step('intraday', async () => { // 盤中快照：先試證交所 MIS，失敗退 Yahoo（延遲約 15–20 分鐘）
     try {
-      const codes = ['tse_t00.tw', ...WATCHLIST.map(c => `${out.otcWatch?.[c] ? 'otc' : 'tse'}_${c}.tw`)].join('|');
+      const codes = ['tse_t00.tw', ...DEFAULT_WATCH_CODES.map(c => `${out.otcWatch?.[c] ? 'otc' : 'tse'}_${c}.tw`)].join('|');
       const text = await get(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${codes}&json=1&delay=0`, 'text');
       const j = JSON.parse(text.slice(text.indexOf('{')));
       const items = {};
@@ -186,7 +184,7 @@ async function finance() {
         return { price: m.regularMarketPrice, prevClose: m.chartPreviousClose, time: new Date(m.regularMarketTime * 1000).toISOString() };
       };
       const items = { t00: { name: '發行量加權股價指數', ...(await chart('%5ETWII')) } };
-      await Promise.all(WATCHLIST.map(async c => {
+      await Promise.all(DEFAULT_WATCH_CODES.map(async c => {
         const markets = out.otcWatch?.[c] ? ['TWO', 'TW'] : ['TW', 'TWO'];
         for (const market of markets) {
           try {

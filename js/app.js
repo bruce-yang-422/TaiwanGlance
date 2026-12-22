@@ -1,13 +1,14 @@
 import { renderCalendar } from './calendar.js';
-import { renderOverview, renderFinance, renderEnergy, renderWatch, loadWatch, saveWatch } from './finance.js';
+import { renderOverview, renderFinance, renderEnergy, renderWatch } from './finance.js';
 import { renderNews } from './news.js';
 import { renderWeather } from './weather.js';
 import { isIntraday, renderGuide, loadSettings, saveSettings } from './guide.js';
-import { taipeiNow } from './util.js';
+import { esc, taipeiNow } from './util.js';
+import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
 const $ = id => document.getElementById(id);
 const els = Object.fromEntries(['guideTitle','guideMeta','guideBody','marketRow','institutionsMeta','institutions',
-  'thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchTech','watchLife','energyMeta','energyGuide',
+  'thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyGuide',
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow',
   'hourlyChart','weekCards','aqiLine','updatedAt'].map(id => [id, $(id)]));
 
@@ -62,21 +63,27 @@ async function refresh(force = false) {
 refreshButton.onclick = () => refresh(true);
 
 // 關注清單增刪（存 localStorage）
+const watchForm = $('watchAdd');
+watchForm.elements.group.innerHTML = WATCH_GROUPS.map(group => `<option value="${group.id}">${esc(group.title)}</option>`).join('');
 document.addEventListener('click', e => {
   const code = e.target.dataset?.remove;
   if (!code) return;
-  const w = loadWatch();
-  w.tech = w.tech.filter(c => c !== code); w.life = w.life.filter(c => c !== code);
-  saveWatch(w); if (cache) renderWatch(cache.finance, els);
+  const watch = Object.fromEntries(Object.entries(loadWatch())
+    .map(([id, codes]) => [id, codes.filter(symbol => symbol !== code)]));
+  saveWatch(watch);
+  if (cache) renderWatch(cache.finance, els);
 });
-$('watchAdd').onsubmit = e => {
+watchForm.onsubmit = e => {
   e.preventDefault();
   const { code: codeField, group: groupField } = e.currentTarget.elements;
   const code = codeField.value.trim().toUpperCase(), group = groupField.value;
   if (!/^[0-9A-Z]{1,6}$/.test(code)) return;
   const w = loadWatch();
-  if (!w.tech.includes(code) && !w.life.includes(code)) w[group].push(code);
-  saveWatch(w); e.currentTarget.reset();
+  if (!Object.hasOwn(w, group)) return;
+  e.currentTarget.reset();
+  if (Object.values(w).some(codes => codes.includes(code))) return;
+  w[group].push(code);
+  saveWatch(w);
   if (cache) renderWatch(cache.finance, els);
 };
 

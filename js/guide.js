@@ -1,7 +1,7 @@
 // AI 導讀（可選模組）：需使用者自備 API key，未設定時只顯示說明。
 // 金鑰存 localStorage，只送往使用者指定的 OpenAI 相容端點。
 import { esc, taipeiNow } from './util.js';
-import { loadWatch } from './finance.js';
+import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
 
 export const loadSettings = () => {
   try { return JSON.parse(localStorage.getItem('tg-settings')) || {}; } catch { return {}; }
@@ -33,7 +33,8 @@ export async function renderGuide(data, els) {
   const controller = new AbortController();
   pendingGuide = controller;
   els.guideBody.innerHTML = '<p class="muted">導讀產生中…</p>';
-  const watch = Object.fromEntries(Object.entries(loadWatch()).map(([group, codes]) => [group, codes.flatMap(code => {
+  const watchlist = loadWatch();
+  const watch = Object.fromEntries(WATCH_GROUPS.map(({ id, title }) => [title, watchlist[id].flatMap(code => {
     const close = f.stocks?.watch?.[code] ?? f.otcWatch?.[code];
     const quote = intraday ? f.intraday?.items?.[code] : null;
     return close || quote ? [{ code, close, snapshot: quote || undefined }] : [];
@@ -51,7 +52,7 @@ export async function renderGuide(data, els) {
     `關鍵數字用 <mark>標記</mark>，上漲數字用 <span class="up">、下跌用 <span class="down">。` +
     (intraday
       ? '結構分兩塊：<h3>盤中資訊</h3>（當下走勢與個股快照，若無快照請直接說明）與 <h3>最近交易日收盤回顧</h3>（漲跌家數、法人與融資等已公布數據）。'
-      : '用四個 h3 標題分段：市場溫度、法人動向、期貨氣氛、科技與生活景氣。先用一兩句話概括最近一個交易日。') +
+      : '用四個 h3 標題分段：市場溫度、法人動向、期貨氣氛、關注清單相對表現。先用一兩句話概括最近一個交易日。') +
     `只講股市經濟與新聞。不要把收盤漲跌家數當成盤中資料。不給投資建議、不預測漲跌。數據日期與盤中快照時間分清楚。資料：${summary}`;
   try {
     const r = await fetch(endpoint || 'https://api.openai.com/v1/chat/completions', {
