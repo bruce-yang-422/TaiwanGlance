@@ -9,9 +9,27 @@ import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
 const $ = id => document.getElementById(id);
 const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight','guideReminder','guideBody','marketRow','institutionsMeta','institutions',
-  'marketOverviewSources','thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyGuide',
+  'marketOverviewNote','thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyGuide',
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow',
-  'hourlyChart','weekCards','weatherSource','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
+  'hourlyChart','weekCards','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
+const optionalSources = $('sources').querySelectorAll('[data-source]');
+
+function updateSources({ finance, news, energy, weather }) {
+  const snapshot = finance.intraday?.source ?? '';
+  const visible = {
+    cbc: finance.fx?.source === '中央銀行',
+    // 舊的內建本機快照只有匯率數字，來源同樣是 ExchangeRate-API。
+    'exchange-rate': Number.isFinite(finance.fx?.usdTwd) && [undefined, 'ExchangeRate-API'].includes(finance.fx.source),
+    mis: snapshot.startsWith('證交所'),
+    'yahoo-snapshot': snapshot.startsWith('Yahoo Finance'),
+    'yahoo-commodities': Object.values(energy.commodities ?? {}).some(rows => rows?.length),
+    pts: Object.values(news.categories ?? {}).some(items => items.some(item => item.source === '公視')),
+    cwa: weather.source === '中央氣象署' || (!weather.source && Boolean(weather.cwaTownUrl)),
+    'cwa-api': weather.forecast?.hourly?.source === 'cwa-opendata',
+    'open-meteo-weather': weather.source === 'Open-Meteo',
+  };
+  for (const item of optionalSources) item.hidden = !visible[item.dataset.source];
+}
 
 const localPreview = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 async function loadJson(name) {
@@ -53,6 +71,7 @@ async function refresh(force = false) {
     renderEnergy(energy, els);
     renderNews(news, els);
     renderWeather(weather, els);
+    updateSources(cache);
     if (guideChanged) renderGuide(cache, els);
     lastRead = Date.now();
   } catch (e) {

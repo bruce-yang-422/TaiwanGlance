@@ -22,7 +22,12 @@ const formatUpdate = date => {
   return Number.isFinite(value.getTime()) && date
     ? value.toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(5, 16).replace('-', '/') : '';
 };
+const updateLabel = date => {
+  const formatted = formatUpdate(date);
+  return formatted ? `更新 ${formatted}` : '';
+};
 const fxLabel = value => dateLabel(value) || formatUpdate(value);
+const snapshotDelay = finance => finance.intraday?.source?.match(/（([^）]*)）$/)?.[1];
 const snapshotTime = quote => {
   if (!quote?.time) return '';
   if (quote.date) return `${dateLabel(quote.date)} ${quote.time}`;
@@ -39,9 +44,6 @@ export function renderOverview({ finance: f, energy, weather }, els) {
   const wti = energyWindow(energy.crude).filter(row => Number.isFinite(row.wti));
   const latestWti = wti.at(-1);
   const crudeChange = wti.length > 1 && wti[0].wti > 0 ? (latestWti.wti / wti[0].wti - 1) * 100 : null;
-  const fxSource = f.fx?.source === '中央銀行'
-    ? '<a href="https://data.gov.tw/dataset/7232">中央銀行</a>'
-    : f.fx ? '<a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a>' : '';
   const crosses = [
     Number.isFinite(f.fx?.jpyTwd) && `日圓 ${fmt(f.fx.jpyTwd, 4)}`,
     Number.isFinite(f.fx?.cnyTwd) && `人民幣 ${fmt(f.fx.cnyTwd, 3)}`,
@@ -66,10 +68,10 @@ export function renderOverview({ finance: f, energy, weather }, els) {
   ].join('');
   const intradayNote = intra?.price ? [
     `盤中加權（快照） ${fmt(intra.price)}`, changeHtml(intra.prevClose ? intra.price - intra.prevClose : null, intra.prevClose),
-    esc(snapshotTime(intra)), esc(f.intraday.source),
+    esc(snapshotTime(intra)), esc(snapshotDelay(f)),
   ].filter(Boolean).join('・') : '';
-  els.marketOverviewSources.innerHTML = [
-    `指數與期貨為已公布行情。來源 證交所、櫃買中心、期交所、能源署${fxSource ? '、' + fxSource : ''}。`,
+  els.marketOverviewNote.innerHTML = [
+    '指數與期貨為已公布行情。',
     intradayNote && `<span class="market-intraday-note">${intradayNote}</span>`,
   ].filter(Boolean).join('');
 }
@@ -104,13 +106,10 @@ export function renderFinance(f, els) {
     <div class="breadth-track" style="--advancing:${breadthRatio * 100}%"></div>
     <div class="breadth-key muted"><span>上漲 ${fmt(breadthRatio * 100, 0)}%</span>
       <span>${dateLabel(b.date ?? f.stocks?.date)} 收盤</span><span>下跌 ${fmt((1 - breadthRatio) * 100, 0)}%</span></div>`;
-  els.thermoMeta.textContent = [
-    '證交所・期交所',
-    formatUpdate(f.fetchedAt) && `更新 ${formatUpdate(f.fetchedAt)}`,
-  ].filter(Boolean).join('・');
+  els.thermoMeta.textContent = updateLabel(f.fetchedAt);
   els.thermometer.innerHTML = [
     stat(f.stockBreadth ? '漲跌家數（上市股票）' : '漲跌家數', `<span class="${cls((b.up ?? 0) - (b.down ?? 0))}">${fmt(b.up, 0)} 漲 / ${fmt(b.down, 0)} 跌</span>`, breadthNote),
-    stat('漲停／跌停家數', `${fmt(b.limitUp, 0)} / ${fmt(b.limitDown, 0)}`, f.stockBreadth ? '證交所上市股票統計' : '漲跌幅 ≥9.5% 估算'),
+    stat('漲停／跌停家數', `${fmt(b.limitUp, 0)} / ${fmt(b.limitDown, 0)}`, f.stockBreadth ? '上市股票統計' : '漲跌幅 ≥9.5% 估算'),
     stat('成交金額 vs 近 20 日均量',
       taiex?.value ? `${fmt(taiex.value / 1e8, 0)} 億${volRatio != null ? `（${fmt(volRatio)} 倍）` : ''}` : '—',
       volRatio != null ? `${dateLabel(taiex.date)}・${volRatio > 1.15 ? '量能高於近 20 日平均' : volRatio < 0.85 ? '量能低於近 20 日平均' : '量能接近近 20 日平均'}`
@@ -124,7 +123,7 @@ export function renderFinance(f, els) {
       f.putCall?.oiRatio != null ? `賣權／買權未平倉口數比・${dateLabel(f.putCall.date)}` : ''),
     stat('台指期夜盤與加權收盤差距', closingSpread != null ? `<span class="${cls(closingSpread)}">${signed(closingSpread, 0)} 點</span>` : '—',
       closingSpread != null ? `${dateLabel(night.date)} 台指期夜盤與加權指數收盤比較` : '等候同一交易日的兩筆行情'),
-    stat('美元／台幣', fmt(f.fx?.usdTwd, 3), [esc(f.fx?.source), fxLabel(f.fx?.updated)].filter(Boolean).join('・')),
+    stat('美元／台幣', fmt(f.fx?.usdTwd, 3), fxLabel(f.fx?.updated)),
     stat(marginAmount ? '融資餘額增減' : '融資張數增減',
       marginChange != null ? `<span class="${cls(marginChange)}">${signed(marginChange, marginAmount ? 1 : 0)} ${marginUnit}</span>（餘額 ${fmt(marginBalance, 0)} ${marginUnit}）` : '—',
       dateLabel(margin?.date)),
@@ -151,10 +150,7 @@ export function renderFinance(f, els) {
   const sameDate = Boolean(hasListed && hasOtc && listedDate && listedDate === otcDate);
   const columns = [hasListed && '上市', hasOtc && '上櫃', sameDate && '合計'].filter(Boolean);
   const formatNet = value => `<td class="${cls(value)}">${value == null ? '—' : signed(value / 1e8, 1)}</td>`;
-  els.institutionsMeta.textContent = [
-    hasListed && hasOtc ? '證交所・櫃買中心' : hasListed ? '證交所' : hasOtc ? '櫃買中心' : '',
-    formatUpdate(f.fetchedAt) && `更新 ${formatUpdate(f.fetchedAt)}`,
-  ].filter(Boolean).join('・');
+  els.institutionsMeta.textContent = updateLabel(f.fetchedAt);
   els.institutions.innerHTML = columns.length ? `
     <table class="market-table"><thead><tr><th scope="col">法人</th>${columns.map(column => `<th scope="col">${column}</th>`).join('')}</tr></thead>
       <tbody>${institutions.map(([label, listed, overTheCounter]) => `<tr><th scope="row">${label}</th>
@@ -183,7 +179,7 @@ export function renderFinance(f, els) {
       <tbody>${Object.entries({ TX: '台指期', TE: '電子期', TF: '金融期' }).filter(([code]) => contracts[code]?.day || contracts[code]?.night)
         .map(([code, label]) => `<tr><th scope="row">${label}</th><td>${sessions(contracts[code].day)}</td><td>${sessions(contracts[code].night)}</td></tr>`).join('') || '<tr><td colspan="3">目前無期貨行情</td></tr>'}</tbody>
     </table>`;
-  els.chipsMeta.textContent = ['期交所', formatUpdate(f.fetchedAt) && `更新 ${formatUpdate(f.fetchedAt)}`].filter(Boolean).join('・');
+  els.chipsMeta.textContent = updateLabel(f.fetchedAt);
   els.chips.innerHTML = [
     stat('外資台指期淨未平倉', f.foreignFutures?.netOI != null ? `${signed(f.foreignFutures.netOI, 0)} 口` : '—', dateLabel(f.foreignFutures?.date)),
     stat('Put/Call 未平倉比', f.putCall?.oiRatio != null ? `${fmt(f.putCall.oiRatio)}%` : '—',
@@ -197,9 +193,9 @@ export function renderWatch(f, els) {
   const watch = loadWatch();
   const intra = f.intraday?.items || {};
   els.watchMeta.textContent = [
-    f.stocks?.date && '證交所・櫃買中心盤後收盤',
-    formatUpdate(f.fetchedAt) && `更新 ${formatUpdate(f.fetchedAt)}`,
-    f.intraday?.source,
+    f.stocks?.date && '盤後收盤',
+    updateLabel(f.fetchedAt),
+    snapshotDelay(f),
     f.retainedFrom?.otcWatch && '上櫃行情沿用前次資料',
   ].filter(Boolean).join('・');
   const row = code => {
@@ -278,8 +274,7 @@ function priceSummary(points) {
 export function renderEnergy(e, els) {
   const crude = energyWindow(e.crude);
   const lastCrudeDate = energyDate(crude.at(-1)?.date);
-  els.energyMeta.textContent = ['能源署・中油・台電', e.commodities && 'Yahoo Finance',
-    formatUpdate(e.fetchedAt) && `更新 ${formatUpdate(e.fetchedAt)}`].filter(Boolean).join('・');
+  els.energyMeta.textContent = updateLabel(e.fetchedAt);
   const series = OIL_SERIES.map(([key, label, color]) => {
     const points = crude.map(row => ({ x: energyDate(row.date, true), y: row[key] }));
     return { label, color, points, ...priceSummary(points) };
@@ -289,7 +284,7 @@ export function renderEnergy(e, els) {
        <li><i aria-hidden="true" style="background:${color}"></i><strong>${label}</strong>
          <b>${fmt(latest)}</b>${percentChange(change)}<span class="muted">高 ${fmt(high)}・低 ${fmt(low)}</span></li>`).join('')}</ul>
       ${lineChart(series, { highlightRange: true })}
-      <p class="muted energy-credit">能源署開放資料 ・ ${energyDate(crude[0].date)} 至 ${lastCrudeDate} ・ 圓點標示期間高低點</p>`
+      <p class="muted energy-credit">${energyDate(crude[0].date)} 至 ${lastCrudeDate} ・ 圓點標示期間高低點</p>`
       : '<p class="muted">國際原油資料暫時無法取得</p>');
 
   const commoditySeries = Object.entries(COMMODITIES).flatMap(([code, [name, unit]]) => {
@@ -308,8 +303,8 @@ export function renderEnergy(e, els) {
       <div class="commodity-extrema muted">高 ${fmt(high)}・低 ${fmt(low)}</div></div>`;
   });
   els.commodities.innerHTML = '<h3>原物料期貨</h3>' + (commodityCards.length
-    ? `<div class="grid commodity-grid">${commodityCards.join('')}</div><p class="muted energy-credit">期貨日線 ・ <a href="https://finance.yahoo.com/commodities/">Yahoo Finance</a> ・ 百分比為期間漲跌幅</p>`
-    : '<p class="muted energy-credit">期貨日線可在 <a href="https://finance.yahoo.com/commodities/">Yahoo Finance</a> 查看。</p>');
+    ? `<div class="grid commodity-grid">${commodityCards.join('')}</div><p class="muted energy-credit">期貨日線 ・ 百分比為期間漲跌幅</p>`
+    : '<p class="muted energy-credit">目前無原物料期貨日線資料。</p>');
 
   const fuel = [...(e.cpc || [])].sort((a, b) => a.name.localeCompare(b.name, 'zh-TW', { numeric: true }));
   const fuelDates = [...new Set(fuel.map(row => row.effective).filter(Boolean))];
@@ -318,7 +313,7 @@ export function renderEnergy(e, els) {
     <section class="energy-fuel"><h3 class="sr-only">中油牌價</h3>
       ${fuel.length ? `<div class="grid fuel-grid">${fuel.map(row => stat(esc(row.name.replace('無鉛汽油', '')), fmt(row.price),
         fuelDates.length <= 1 ? '元／公升' : `元／公升・${esc(row.effective)} 生效`)).join('')}</div>
-        ${fuelDates.length === 1 ? `<p class="muted energy-credit">中油牌價生效日 ${esc(fuelDates[0])}・依中油公告</p>` : ''}`
+        ${fuelDates.length === 1 ? `<p class="muted energy-credit">牌價生效日 ${esc(fuelDates[0])}</p>` : ''}`
         : '<p class="muted">中油牌價暫時無法取得</p>'}
     </section>
     <section class="energy-power">${stat('台電預估備轉容量率', power?.reserveRate != null ? `${fmt(power.reserveRate)}%` : '—',

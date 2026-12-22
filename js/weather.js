@@ -10,8 +10,6 @@ const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 const taipeiStamp = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).replace(' ', 'T');
 const taipeiTime = value => Date.parse(`${value}+08:00`);
 const HOUR = 60 * 60 * 1000;
-const CWA_URL = 'https://www.cwa.gov.tw/V8/C/W/Town/Town.html?TID=6501600';
-const USGS_URL = 'https://earthquake.usgs.gov/earthquakes/map/';
 const degrees = n => Number.isFinite(n) ? fmt(n, 0) + '°' : '—';
 const formatLocal = time => esc(time?.replaceAll('-', '/').replace('T', ' ').slice(0, 16) ?? '');
 const formatTaipei = value => Number.isFinite(new Date(value).getTime()) && value != null
@@ -77,27 +75,25 @@ function renderAirQuality(w, currentHour, els) {
   const particles = [['PM2.5', air?.pm2_5?.[aqiIndex]], ['PM10', air?.pm10?.[aqiIndex]]]
     .filter(([, value]) => Number.isFinite(value))
     .map(([label, value]) => `<span>${label} ${fmt(value, 1)} μg/m³</span>`).join('');
-  const source = '<p class="weather-credit">空氣品質資料 <a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo／CAMS</a>（<a href="https://open-meteo.com/en/license">CC BY 4.0</a>）</p>';
   els.aqiLine.innerHTML = Number.isFinite(aqi)
     ? `<div class="weather-air-readings"><span><strong>新北市泰山區</strong> 空氣品質 AQI <b>${fmt(aqi, 0)}</b></span>
-       <span>（${quality}）</span>${particles}<time datetime="${esc(currentHour)}+08:00">${formatLocal(currentHour)}</time></div>${source}`
-    : `<p>空氣品質資料暫時無法取得</p>${source}`;
+       <span>（${quality}）</span>${particles}<time datetime="${esc(currentHour)}+08:00">${formatLocal(currentHour)}</time></div>`
+    : '<p>空氣品質資料暫時無法取得</p>';
 }
 
 function renderEarthquakes(summary, els) {
-  const source = `<a href="${USGS_URL}">USGS</a>`;
   if (!Number.isInteger(summary?.count)) {
-    els.quakeLine.innerHTML = `台灣周邊地震資料暫時無法取得（${source}）。`;
+    els.quakeLine.textContent = '台灣周邊地震資料暫時無法取得。';
     return;
   }
   if (summary.count === 0) {
-    els.quakeLine.innerHTML = `近 7 日 ${source} 未列出台灣周邊規模 3.5 以上地震。`;
+    els.quakeLine.textContent = '近 7 日台灣周邊無規模 3.5 以上地震紀錄。';
     return;
   }
   const latest = summary.latest;
   const eventLink = /^[a-z0-9_-]+$/i.test(latest?.id ?? '') ?
     `<a href="https://earthquake.usgs.gov/earthquakes/eventpage/${latest.id}">M${fmt(latest.magnitude, 1)}</a>` : '';
-  els.quakeLine.innerHTML = `近 7 日台灣周邊規模 3.5 以上地震 ${fmt(summary.count, 0)} 筆${eventLink ? `，最近 ${eventLink} ・${formatTaipei(latest.time)}` : ''}（${source}）。`;
+  els.quakeLine.innerHTML = `近 7 日台灣周邊規模 3.5 以上地震 ${fmt(summary.count, 0)} 筆${eventLink ? `，最近 ${eventLink} ・${formatTaipei(latest.time)}` : ''}。`;
 }
 
 export function renderWeather(w, els) {
@@ -106,11 +102,7 @@ export function renderWeather(w, els) {
   const dateToday = now.slice(0, 10);
   const currentHour = now.slice(0, 13) + ':00';
   const update = formatTaipei(w.fetchedAt).slice(5);
-  const source = w.source === 'Open-Meteo' ? 'Open-Meteo' : '中央氣象署鄉鎮預報';
-  els.weatherMeta.textContent = [source, update && `更新 ${update}`].filter(Boolean).join('・');
-  const hourlyCredit = f?.hourly?.source === 'cwa-opendata'
-    ? ' ・ <a href="https://opendata.cwa.gov.tw/dataset/all/F-D0047-069">逐時預報開放資料</a>' : '';
-  els.weatherSource.innerHTML = `${source} ・ <a href="${CWA_URL}">氣象署原頁</a>${hourlyCredit}`;
+  els.weatherMeta.textContent = update ? `更新 ${update}` : '';
   renderAirQuality(w, currentHour, els);
   renderEarthquakes(w.earthquakes, els);
 

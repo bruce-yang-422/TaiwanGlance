@@ -9,9 +9,8 @@ function taipeiTime(value) {
 export function renderNews(news, els) {
   const categories = news.categories || {};
   const cats = ['焦點', '政治', '國際', '社會', '產經'].filter(c => categories[c]?.length);
-  const sources = new Set(Object.values(categories).flat().map(item => item.source === '公視' ? '公視' : '中央通訊社'));
   const update = taipeiTime(news.fetchedAt);
-  els.newsMeta.textContent = [...sources, update && `更新 ${update}`].filter(Boolean).join('・');
+  els.newsMeta.textContent = update ? `更新 ${update}` : '';
   const selected = els.newsTabs.querySelector('[aria-pressed="true"]')?.dataset.cat;
   let current = cats.includes(selected) ? selected : cats[0];
   const draw = () => {

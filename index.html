@@ -41,7 +41,7 @@
 
   <section class="card market-overview" aria-label="今日概況">
     <div class="grid market-row" id="marketRow"></div>
-    <p id="marketOverviewSources" class="market-overview-sources muted"></p>
+    <p id="marketOverviewNote" class="market-overview-note muted"></p>
   </section>
   <div class="dashboard">
   <section id="finance" class="panel-column" aria-label="經濟金融">
@@ -63,7 +63,7 @@
     <ul class="news-list" id="newsList"></ul>
   </section>
 
-  <section id="watchlist" class="card watchlist">
+  <section id="watchlist" class="card">
     <div class="card-head"><h2>關注清單</h2><span class="muted" id="watchMeta"></span></div>
     <div id="watchGroups" class="watch-groups"></div>
     <form id="watchAdd" class="watch-add">
@@ -73,29 +73,30 @@
     </form>
   </section>
 
-  <section class="card">
-    <div class="card-head"><h2>能源與原物料・近 30 天趨勢</h2><span class="muted" id="energyMeta"></span></div>
-    <div id="energyGuide" class="energy-guide"></div>
-    <div id="crudeChart"></div>
-    <div class="commodities" id="commodities"></div>
-    <div class="energy-life" id="energyLife"></div>
-  </section>
+  <div class="environment-column">
+    <section class="card" id="energy">
+      <div class="card-head"><h2>能源與原物料・近 30 天趨勢</h2><span class="muted" id="energyMeta"></span></div>
+      <div id="energyGuide" class="energy-guide"></div>
+      <div id="crudeChart"></div>
+      <div class="commodities" id="commodities"></div>
+      <div class="energy-life" id="energyLife"></div>
+    </section>
 
-  <section id="weather" class="card weather-card">
-    <div class="card-head"><h2>氣象環境・泰山區</h2><span class="muted" id="weatherMeta"></span></div>
-    <div id="weatherNow" class="weather-now"></div>
-    <h3 class="sr-only">逐時溫度趨勢</h3><div id="hourlyChart"></div>
-    <h3 class="sr-only">一週預報</h3><div class="week" id="weekCards"></div>
-    <p id="weatherSource" class="weather-credit"></p>
-    <div class="weather-footer">
-      <div id="aqiLine"></div>
-      <p id="quakeLine" class="weather-quakes"></p>
-    </div>
-  </section>
+    <section id="weather" class="card weather-card">
+      <div class="card-head"><h2>氣象環境・泰山區</h2><span class="muted" id="weatherMeta"></span></div>
+      <div id="weatherNow" class="weather-now"></div>
+      <h3 class="sr-only">逐時溫度趨勢</h3><div id="hourlyChart"></div>
+      <h3 class="sr-only">一週預報</h3><div class="week" id="weekCards"></div>
+      <div class="weather-footer">
+        <div id="aqiLine"></div>
+        <p id="quakeLine" class="weather-quakes"></p>
+      </div>
+    </section>
+  </div>
   </div>
 
   <section class="card" id="traffic" aria-labelledby="trafficTitle">
-    <div class="card-head"><h2 id="trafficTitle">路況即時影像</h2><a class="muted" href="https://atis.ntpc.gov.tw/" target="_blank" rel="noopener">新北市政府交通局</a></div>
+    <div class="card-head"><h2 id="trafficTitle">路況即時影像</h2></div>
     <div class="traffic-cameras">
       <article class="traffic-camera" aria-labelledby="camera-taishan">
         <h3 id="camera-taishan">泰山區 中山路、貴子路</h3>
@@ -135,7 +136,54 @@
   </form>
 </dialog>
 
-<footer class="muted">資料來源 <a href="https://openapi.twse.com.tw/">證交所</a>、<a href="https://www.tpex.org.tw/openapi/">櫃買中心</a>、<a href="https://openapi.taifex.com.tw/">期交所</a>、<a href="https://data.gov.tw/dataset/6029">能源署</a>、<a href="https://www.cpc.com.tw/">中油</a>、<a href="https://www.taipower.com.tw/">台電</a>。數字僅供參考，不構成投資建議。</footer>
+<footer id="sources" aria-labelledby="sourcesTitle">
+  <h2 id="sourcesTitle">資料來源</h2>
+  <div class="source-groups muted">
+    <section>
+      <h3>市場與匯率</h3>
+      <ul>
+        <li><a href="https://openapi.twse.com.tw/">臺灣證券交易所</a></li>
+        <li><a href="https://www.tpex.org.tw/openapi/">櫃買中心</a></li>
+        <li><a href="https://openapi.taifex.com.tw/">臺灣期貨交易所</a></li>
+        <li data-source="cbc" hidden><a href="https://data.gov.tw/dataset/7232">中央銀行</a></li>
+        <li data-source="exchange-rate" hidden><a href="https://www.exchangerate-api.com/">Rates By Exchange Rate API</a></li>
+        <li data-source="mis" hidden><a href="https://mis.twse.com.tw/stock/">證交所基本市況報導</a></li>
+        <li data-source="yahoo-snapshot" hidden><a href="https://finance.yahoo.com/">Yahoo Finance 盤中快照</a></li>
+      </ul>
+    </section>
+    <section>
+      <h3>能源與原物料</h3>
+      <ul>
+        <li><a href="https://data.gov.tw/dataset/6029">能源署</a></li>
+        <li><a href="https://www.cpc.com.tw/">台灣中油</a></li>
+        <li><a href="https://www.taipower.com.tw/">台灣電力公司</a></li>
+        <li data-source="yahoo-commodities" hidden><a href="https://finance.yahoo.com/commodities/">Yahoo Finance 期貨日線</a></li>
+      </ul>
+    </section>
+    <section>
+      <h3>時事新聞</h3>
+      <ul>
+        <li><a href="https://www.cna.com.tw/about/rss.aspx">中央通訊社</a></li>
+        <li data-source="pts" hidden><a href="https://news.pts.org.tw/">公視新聞</a></li>
+      </ul>
+    </section>
+    <section>
+      <h3>氣象、空品與地震</h3>
+      <ul>
+        <li data-source="cwa" hidden><a href="https://www.cwa.gov.tw/V8/C/W/Town/Town.html?TID=6501600">中央氣象署泰山區預報</a></li>
+        <li data-source="cwa-api" hidden><a href="https://opendata.cwa.gov.tw/dataset/all/F-D0047-069">氣象署逐時開放資料</a></li>
+        <li data-source="open-meteo-weather" hidden><a href="https://open-meteo.com/en/docs">Open-Meteo 天氣</a></li>
+        <li><a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo／CAMS</a>（<a href="https://open-meteo.com/en/license">CC BY 4.0</a>）</li>
+        <li><a href="https://earthquake.usgs.gov/earthquakes/map/">美國地質調查局（USGS）</a></li>
+      </ul>
+    </section>
+    <section>
+      <h3>路況即時影像</h3>
+      <ul><li><a href="https://atis.ntpc.gov.tw/">新北市政府交通局</a></li></ul>
+    </section>
+  </div>
+  <p class="muted">數字僅供參考，不構成投資建議。</p>
+</footer>
 <script type="module" src="js/app.js"></script>
 <script type="module" src="js/cameras.js"></script>
 </body>
