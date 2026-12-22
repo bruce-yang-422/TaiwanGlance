@@ -1,24 +1,27 @@
-// AI 導讀（可選模組）：需使用者自備 API key，未設定時只顯示說明。
+// AI 導讀需由使用者在設定中啟用。
 // 手動金鑰從瀏覽器設定讀取，本機 .env 金鑰則由 Node 預覽伺服器使用。
 import { cls, esc, fmt, signed, taipeiNow } from './util.js';
 import { latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
 import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from './ai-providers.mjs';
 
+export const SETTINGS_KEY = 'tg-settings';
 export const loadSettings = () => {
   try {
-    const saved = JSON.parse(localStorage.getItem('tg-settings'));
-    if (saved?.profiles && (Object.hasOwn(AI_PROVIDERS, saved.provider) || saved.provider === 'custom')) return saved;
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+    const guideEnabled = saved?.guideEnabled === true;
+    if (saved?.profiles && (Object.hasOwn(AI_PROVIDERS, saved.provider) || saved.provider === 'custom')) return { ...saved, guideEnabled };
     if (saved) {
       const endpoint = saved.endpoint?.trim().replace(/\/$/, '');
       const match = Object.entries(AI_PROVIDERS).find(([, config]) => config.endpoint === endpoint);
       const provider = endpoint ? match?.[0] ?? 'custom' : DEFAULT_AI_PROVIDER;
-      return { provider, profiles: { [provider]: { ...saved, endpoint } } };
+      const { apiKey, model, workspaceId } = saved;
+      return { guideEnabled, provider, profiles: { [provider]: { apiKey, model, workspaceId, endpoint } } };
     }
   } catch { /* 瀏覽器設定讀取失敗時使用預設供應商。 */ }
-  return { provider: DEFAULT_AI_PROVIDER, profiles: {} };
+  return { guideEnabled: false, provider: DEFAULT_AI_PROVIDER, profiles: {} };
 };
-export const saveSettings = s => localStorage.setItem('tg-settings', JSON.stringify(s));
+export const saveSettings = s => localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
 
 export const isIntraday = (n = taipeiNow()) => {
   const mins = n.getHours() * 60 + n.getMinutes();
@@ -27,7 +30,11 @@ export const isIntraday = (n = taipeiNow()) => {
 export const GUIDE_CACHE_KEY = 'tg-guide-cache-v1';
 const guideCooldown = 10 * 60 * 1000;
 let guideCache = {};
-let pendingGuide = false;
+let pendingGuide;
+
+export function cancelGuide() {
+  pendingGuide?.abort();
+}
 
 function readGuideCache() {
   try {
@@ -122,21 +129,26 @@ function showCooldown(els) {
 }
 
 export async function renderGuide(data, els, { onlyIfEmpty = false } = {}) {
-  if (pendingGuide) return;
-  pendingGuide = true;
+  const settings = loadSettings();
+  if (!settings.guideEnabled || (pendingGuide && !pendingGuide.signal.aborted)) return;
+  const controller = new AbortController();
+  pendingGuide = controller;
+  const { signal } = controller;
+  const generate = () => generateGuide(data, els, settings, onlyIfEmpty, signal);
   try {
     if (navigator.locks) {
-      await navigator.locks.request(GUIDE_CACHE_KEY, { ifAvailable: true }, lock =>
-        lock ? generateGuide(data, els, onlyIfEmpty) : showCooldown(els));
+      await navigator.locks.request(GUIDE_CACHE_KEY, { ifAvailable: true }, lock => {
+        if (!signal.aborted) return lock ? generate() : showCooldown(els);
+      });
     } else {
-      await generateGuide(data, els, onlyIfEmpty);
+      await generate();
     }
   } finally {
-    pendingGuide = false;
+    if (pendingGuide === controller) pendingGuide = null;
   }
 }
 
-async function generateGuide(data, els, onlyIfEmpty) {
+async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, signal) {
   const cached = readGuideCache();
   if (onlyIfEmpty && cached.result) return;
   if (Date.now() - cached.attemptedAt < guideCooldown) {
@@ -144,21 +156,19 @@ async function generateGuide(data, els, onlyIfEmpty) {
     return;
   }
   const { intraday, f, taiex, dataDate, cashDay, today, snapshot, nightTradingDay, earlierNight, fuel } = renderGuideContext(data, els);
-  const { provider, profiles } = loadSettings();
   const config = AI_PROVIDERS[provider];
   const { endpoint, apiKey, model: selectedModel, workspaceId } = profiles[provider] ?? {};
   const model = selectedModel || (config ?? AI_PROVIDERS.openai).models[0].id;
   let local = false;
   if (!apiKey && config && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
-    local = await fetch('api/guide', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    local = await fetch('api/guide', { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) })
       .then(async response => response.ok && (await response.json()).providers?.includes(provider))
       .catch(() => false);
   }
+  if (signal.aborted || !loadSettings().guideEnabled) return;
   if (!apiKey && !local) {
     if (renderSavedGuide(els)) return;
-    els.guideBody.innerHTML = `<p class="muted">AI 導讀未啟用。到「設定」填入你自己的 API key 後，` +
-      `這裡會用白話整理${intraday ? '盤中資訊與昨日收盤回顧' : '今日市場重點'}。` +
-      `未設定時請直接看下方市場溫度計與各面板。</p>`;
+    els.guideBody.innerHTML = '<p class="muted">請到「設定」填入 API key。本機預覽也能使用 .env 的金鑰。</p>';
     return;
   }
   const watchlist = loadWatch();
@@ -212,10 +222,11 @@ async function generateGuide(data, els, onlyIfEmpty) {
     else els.guideBody.innerHTML = '<p class="muted">導讀產生中…</p>';
     const response = await fetch(request.endpoint, {
       method: 'POST', headers: request.headers, redirect: 'error',
-      body: JSON.stringify(request.body), signal: AbortSignal.timeout(50_000),
+      body: JSON.stringify(request.body), signal: AbortSignal.any([signal, AbortSignal.timeout(50_000)]),
     });
     if (!response.ok) throw new Error(`API 回應 ${response.status}`);
     const payload = await response.json();
+    if (signal.aborted || !loadSettings().guideEnabled) return;
     const { text, finishReason } = local ? payload : guideResult(provider, payload);
     if (finishReason === 'length') throw new Error('導讀未完整產生');
     if (typeof text !== 'string' || !text.trim()) throw new Error('API 未回傳導讀內容');
@@ -223,6 +234,7 @@ async function generateGuide(data, els, onlyIfEmpty) {
     saveGuideCache({ attemptedAt, result });
     displayGuide(els, result);
   } catch (e) {
+    if (signal.aborted || !loadSettings().guideEnabled) return;
     if (renderSavedGuide(els)) {
       els.guideMeta.textContent += '・本次更新失敗';
       return;

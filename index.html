@@ -28,9 +28,9 @@
   <a href="#weather">氣象環境</a>
 </nav>
 
-<main>
+<main class="guide-disabled">
   <section class="hero">
-    <article class="card guide" id="guideCard">
+    <article class="card guide" id="guideCard" hidden>
       <div class="card-head"><div class="guide-heading"><h2 id="guideTitle">每日導讀</h2><span id="guideDate"></span></div><span id="guideMeta" class="muted"></span></div>
       <div id="guideNight"></div>
       <div id="guideReminder"></div>
@@ -146,14 +146,17 @@
 <dialog id="settingsDialog">
   <form method="dialog" id="settingsForm">
     <h2>設定</h2>
-    <p class="muted">選擇 AI 服務後會帶入適合每日導讀的省費模型。各服務的金鑰分開儲存在此瀏覽器，本機預覽也可讀取 .env。</p>
-    <label>AI 服務<select name="provider"></select></label>
-    <label>API 端點<input name="endpoint" type="url" spellcheck="false" autocomplete="off"></label>
-    <label>API key<input name="apiKey" type="password" autocomplete="off"></label>
-    <label id="modelPresetSetting">模型<select name="modelPreset" aria-describedby="modelInfo"></select></label>
-    <p class="muted" id="modelInfo" hidden><span id="modelPrice"></span> <a id="modelPricing" target="_blank" rel="noopener">官方價格</a></p>
-    <label id="modelIdSetting" hidden>自訂模型代號<input name="model" pattern="\S+" autocapitalize="none" spellcheck="false"></label>
-    <label id="workspaceSetting" hidden>Claude Workspace ID（選填）<input name="workspaceId" placeholder="wrkspc_…" autocapitalize="none" spellcheck="false"></label>
+    <label class="guide-setting"><input name="guideEnabled" type="checkbox" role="switch" aria-controls="guideProviderSettings">啟用 AI 導讀</label>
+    <fieldset id="guideProviderSettings" aria-label="AI 服務設定" hidden disabled>
+      <p class="muted">選擇 AI 服務後會帶入適合每日導讀的省費模型。各服務的金鑰分開儲存在此瀏覽器，本機預覽也可讀取 .env。</p>
+      <label>AI 服務<select name="provider"></select></label>
+      <label>API 端點<input name="endpoint" type="url" spellcheck="false" autocomplete="off"></label>
+      <label>API key<input name="apiKey" type="password" autocomplete="off"></label>
+      <label id="modelPresetSetting">模型<select name="modelPreset" aria-describedby="modelInfo"></select></label>
+      <p class="muted" id="modelInfo" hidden><span id="modelPrice"></span> <a id="modelPricing" target="_blank" rel="noopener">官方價格</a></p>
+      <label id="modelIdSetting" hidden>自訂模型代號<input name="model" pattern="\S+" autocapitalize="none" spellcheck="false"></label>
+      <label id="workspaceSetting" hidden>Claude Workspace ID（選填）<input name="workspaceId" placeholder="wrkspc_…" autocapitalize="none" spellcheck="false"></label>
+    </fieldset>
     <div class="dialog-actions">
       <button value="cancel" formnovalidate>取消</button>
       <button id="settingsSave" value="save">儲存</button>

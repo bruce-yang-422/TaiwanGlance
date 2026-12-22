@@ -2,7 +2,7 @@ import { renderCalendar } from './calendar.js';
 import { renderOverview, renderFinance, renderEnergy, renderWatch } from './finance.js';
 import { renderNews } from './news.js';
 import { renderWeather } from './weather.js';
-import { GUIDE_CACHE_KEY, isIntraday, renderGuide, renderGuideContext, renderSavedGuide, loadSettings, saveSettings } from './guide.js';
+import { GUIDE_CACHE_KEY, SETTINGS_KEY, cancelGuide, isIntraday, renderGuide, renderGuideContext, renderSavedGuide, loadSettings, saveSettings } from './guide.js';
 import { AI_PROVIDERS } from './ai-providers.mjs';
 import { esc, taipeiNow } from './util.js';
 import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
@@ -43,15 +43,40 @@ async function loadJson(name) {
 let cache = null;
 let lastRead = 0;
 let refreshing = false;
-let guideRequested = true;
+let guideEnabled = false;
+let guideRequested = false;
+const guideCard = $('guideCard');
 const refreshButton = $('refreshBtn');
 const dataWorkflow = $('dataWorkflow');
 let returningFromWorkflow = false;
 dataWorkflow.onclick = () => { returningFromWorkflow = true; };
 function updateGuideIfRequested() {
-  if (!guideRequested || !cache || document.visibilityState !== 'visible') return;
+  if (!guideEnabled || !guideRequested || !cache || document.visibilityState !== 'visible') return;
   guideRequested = false;
   renderGuide(cache, els);
+}
+
+function syncGuideSettings(enabled, requestGuide = true) {
+  if (enabled === guideEnabled) return;
+  guideEnabled = enabled;
+  guideRequested = enabled && requestGuide;
+  guideCard.hidden = !enabled;
+  guideCard.closest('main').classList.toggle('guide-disabled', !enabled);
+  if (!enabled) {
+    cancelGuide();
+    return;
+  }
+  lastActivity = Date.now();
+  if (!renderSavedGuide(els)) {
+    els.guideMeta.textContent = '';
+    els.guideBody.innerHTML = `<p class="muted">${requestGuide ? '載入中…' : '導讀會在啟用的分頁更新。'}</p>`;
+  }
+  if (cache) {
+    renderGuideContext(cache, els);
+    if (!refreshing) updateGuideIfRequested();
+  } else {
+    refresh();
+  }
 }
 
 async function refresh(force = false) {
@@ -77,12 +102,12 @@ async function refresh(force = false) {
     renderNews(news, els, finance);
     renderWeather(weather, els);
     updateSources(cache);
-    renderGuideContext(cache, els);
+    if (guideEnabled) renderGuideContext(cache, els);
     updateGuideIfRequested();
     lastRead = Date.now();
   } catch (e) {
     els.updatedAt.textContent = '資料更新失敗';
-    if (!lastRead && !renderSavedGuide(els)) els.guideBody.textContent = `${e.message}。本機預覽請先執行 node scripts/fetch-data.mjs。`;
+    if (guideEnabled && !lastRead && !renderSavedGuide(els)) els.guideBody.textContent = `${e.message}。本機預覽請先執行 node scripts/fetch-data.mjs。`;
   } finally {
     refreshing = false;
     refreshButton.disabled = false;
@@ -122,13 +147,18 @@ watchForm.onsubmit = e => {
   updateWatch(w);
 };
 
-// 設定（AI 導讀金鑰）
+// 設定（AI 導讀）
 const dialog = $('settingsDialog');
 const settingsForm = $('settingsForm');
 const fields = settingsForm.elements;
+const guideProviderSettings = $('guideProviderSettings');
 fields.provider.replaceChildren(...Object.entries(AI_PROVIDERS).map(([id, config]) => new Option(config.name, id)),
   new Option('自訂（OpenAI 相容）', 'custom'));
 let settingsDraft;
+function updateGuideSetting() {
+  guideProviderSettings.hidden = !fields.guideEnabled.checked;
+  guideProviderSettings.disabled = !fields.guideEnabled.checked;
+}
 function updateModelFields() {
   const config = AI_PROVIDERS[settingsDraft.provider];
   const selected = config?.models.find(model => model.id === fields.modelPreset.value);
@@ -177,6 +207,8 @@ function saveDraftProfile() {
 }
 $('settingsBtn').onclick = () => {
   settingsDraft = loadSettings();
+  fields.guideEnabled.checked = settingsDraft.guideEnabled;
+  updateGuideSetting();
   showProviderSettings(settingsDraft.provider);
   dialog.showModal();
 };
@@ -186,11 +218,14 @@ fields.provider.onchange = () => {
   showProviderSettings(settingsDraft.provider);
 };
 fields.modelPreset.onchange = updateModelFields;
+fields.guideEnabled.onchange = updateGuideSetting;
 settingsForm.onsubmit = event => {
   if (event.submitter?.value === 'cancel') return;
+  settingsDraft.guideEnabled = fields.guideEnabled.checked;
   saveDraftProfile();
   saveSettings(settingsDraft);
-  if (cache) renderGuide(cache, els, { onlyIfEmpty: true });
+  if (settingsDraft.guideEnabled && guideEnabled && cache) renderGuide(cache, els, { onlyIfEmpty: true });
+  syncGuideSettings(settingsDraft.guideEnabled);
 };
 
 const weekday = '日一二三四五六';
@@ -207,12 +242,13 @@ function updateClock() {
     renderCalendar($('calendarCard'));
   }
   const nextMode = isIntraday(n);
-  if (cache && (nextMode !== intraday || dayChanged)) renderGuideContext(cache, els);
+  if (guideEnabled && cache && (nextMode !== intraday || dayChanged)) renderGuideContext(cache, els);
   intraday = nextMode;
 }
 const guideIdleTime = 60 * 60 * 1000;
 let lastActivity = Date.now();
 function recordActivity() {
+  if (!guideEnabled) return false;
   const now = Date.now();
   const wasIdle = now - lastActivity >= guideIdleTime;
   lastActivity = now;
@@ -229,10 +265,11 @@ for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstar
 }
 
 window.addEventListener('storage', event => {
-  if (event.key === GUIDE_CACHE_KEY && event.newValue) renderSavedGuide(els, true);
+  if (event.key === SETTINGS_KEY || event.key === null) syncGuideSettings(loadSettings().guideEnabled, false);
+  if (guideEnabled && event.key === GUIDE_CACHE_KEY && event.newValue) renderSavedGuide(els, true);
 });
 updateClock();
-renderSavedGuide(els);
+syncGuideSettings(loadSettings().guideEnabled);
 refresh();
 setInterval(updateClock, 60_000);
 setInterval(() => refresh(), 60 * 60 * 1000); // 每小時更新，不做高頻輪詢

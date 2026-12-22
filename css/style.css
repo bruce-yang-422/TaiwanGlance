@@ -89,6 +89,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .hero, .dashboard { display: grid; align-items: start; gap: var(--layout-gap); min-width: 0; }
 .hero { grid-template-columns: minmax(0, 1fr) 252px; }
+main.guide-disabled {
+  grid-template-columns: minmax(0, 1fr) 252px;
+  grid-template-areas: "overview calendar" "dashboard dashboard" "traffic traffic";
+  align-items: start;
+}
+.guide-disabled .hero { display: contents; }
+.guide-disabled .calendar { grid-area: calendar; }
+.guide-disabled .market-overview { grid-area: overview; }
+.guide-disabled .dashboard { grid-area: dashboard; }
+.guide-disabled #traffic { grid-area: traffic; }
 .dashboard {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-areas: "finance news" "watch watch" "energy weather";
@@ -395,6 +405,9 @@ dialog { max-width: 440px; width: calc(100% - 32px); border: 1px solid var(--bor
 dialog::backdrop { background: #0009; }
 dialog label { display: grid; gap: 4px; margin: 10px 0; }
 dialog label[hidden] { display: none; }
+dialog .guide-setting { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.guide-setting input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+#guideProviderSettings { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .camera-dialog { width: calc(100% - 24px); max-width: min(1520px, calc((100dvh - 96px) * 16 / 9 + 24px)); max-height: calc(100% - 20px); padding: 12px; }
 .camera-dialog-head, .camera-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .camera-dialog-head { justify-content: space-between; margin-bottom: 8px; }
@@ -448,6 +461,7 @@ svg text { font-size: 10px; fill: var(--muted); }
     align-items: start;
   }
   .hero { grid-area: hero; grid-template-columns: minmax(0, 1fr) 216px; }
+  main.guide-disabled { grid-template-columns: minmax(0, 1fr) 216px; }
   .market-overview { grid-area: overview; align-self: stretch; display: grid; align-content: center; }
   .market-row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 16px; }
   .dashboard {
@@ -468,6 +482,7 @@ svg text { font-size: 10px; fill: var(--muted); }
 
 @media (max-width: 590px) {
   :root { --page-gutter: 12px; }
+  main.guide-disabled { grid-template-columns: minmax(0, 1fr); grid-template-areas: "calendar" "overview" "dashboard" "traffic"; }
   .hero, .guide-sections { grid-template-columns: 1fr; }
   .calendar { order: -1; width: min(216px, 100%); justify-self: center; }
   .cal-day { font-size: 60px; }
