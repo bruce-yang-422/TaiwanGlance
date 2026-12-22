@@ -92,7 +92,35 @@ function parseDaily(script, anchor) {
   };
 }
 
-export async function loadCwaWeather(get, now) {
+async function loadHourlyApi(apiKey) {
+  const url = new URL('https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-D0047-069');
+  url.searchParams.set('LocationName', '泰山區');
+  const response = await fetch(url, {
+    headers: { Authorization: apiKey }, redirect: 'error', signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  const town = data.records?.Locations?.flatMap(group => group.Location ?? [])
+    .find(location => location.LocationName === '泰山區');
+  const elements = new Map(town?.WeatherElement?.map(element => [element.ElementName, element.Time]));
+  const byTime = (name, field) => new Map(elements.get(name)?.map(row => [row.DataTime, row.ElementValue?.[0]?.[field]]));
+  const temperature = byTime('溫度', 'Temperature');
+  const apparent = byTime('體感溫度', 'ApparentTemperature');
+  const humidity = byTime('相對濕度', 'RelativeHumidity');
+  const conditions = elements.get('天氣現象') ?? [];
+  const stamps = [...temperature.keys()].filter(stamp => Number.isFinite(Date.parse(stamp)) && stamp.endsWith('+08:00')).sort();
+  if (!stamps.some(stamp => numberOrNull(temperature.get(stamp)) != null)) throw new Error('缺少泰山區逐時溫度');
+  return {
+    source: 'cwa-opendata',
+    time: stamps.map(stamp => stamp.slice(0, 16)),
+    temperature_2m: stamps.map(stamp => numberOrNull(temperature.get(stamp))),
+    apparent_temperature: stamps.map(stamp => numberOrNull(apparent.get(stamp))),
+    relative_humidity_2m: stamps.map(stamp => numberOrNull(humidity.get(stamp))),
+    weather_description: stamps.map(stamp => conditions.find(row => row.StartTime <= stamp && stamp < row.EndTime)?.ElementValue?.[0]?.Weather ?? null),
+  };
+}
+
+export async function loadCwaWeather(get, now, apiKey) {
   const anchor = now.toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
   const sources = {
     current: [`GT/TableData_GT_T_${COUNTY_ID}.js`, parseCurrent],
@@ -102,6 +130,14 @@ export async function loadCwaWeather(get, now) {
   const forecast = {};
   const errors = [];
   await Promise.all(Object.entries(sources).map(async ([part, [path, parse]]) => {
+    if (part === 'hourly' && apiKey && apiKey !== 'CWA-....') {
+      try {
+        forecast[part] = await loadHourlyApi(apiKey);
+        return;
+      } catch (err) {
+        errors.push(`CWA OpenData: ${/^HTTP \d{3}$/.test(err.message) ? err.message : '無法讀取逐時預報'}，改讀公開預報頁`);
+      }
+    }
     try {
       forecast[part] = parse(await get(`${CWA_ORIGIN}/Data/js/${path}`, 'text', true), anchor);
     } catch (err) {

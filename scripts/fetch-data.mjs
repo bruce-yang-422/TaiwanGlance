@@ -1,13 +1,15 @@
 // TaiwanGlance 資料預抓腳本（Node 18+，零依賴）
 // 用途：前端直抓多數官方端點會被 CORS 擋，改由本腳本（本機或 GitHub Actions）
-// 每小時抓取公開免註冊來源，輸出 data/*.json 供靜態頁面讀取。
+// 本機輸出 data/local/*.json。使用 Node 22+ 時可從 .env 讀取中央氣象署授權碼。
 // 執行：node scripts/fetch-data.mjs
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { loadCwaWeather } from './cwa-weather.mjs';
+import { loadLocalEnv } from './local-env.mjs';
 import { DEFAULT_WATCH_CODES } from '../js/watchlist.mjs';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (TaiwanGlance data fetcher)' };
 const forPages = process.argv.includes('--pages');
+if (!forPages) loadLocalEnv();
 const repository = process.env.GITHUB_REPOSITORY;
 const publishedPages = process.env.TAIWANGLANCE_PAGES_URL;
 const now = new Date();
@@ -86,7 +88,7 @@ async function finance() {
     const rows = await get('https://www.tpex.org.tw/openapi/v1/tpex_index', 'json', true);
     return rows.map(r => ({ date: `${r.Date.slice(0,4)}-${r.Date.slice(4,6)}-${r.Date.slice(6)}`, close: num(r.Close), change: num(r.Change) }));
   });
-  await step('stocks', async () => { // 上市全市場收盤（關注清單＋漲跌家數＋台積電貢獻估算）
+  await step('stocks', async () => { // 上市全市場收盤（關注清單與備援漲跌家數）
     const rows = await get('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL');
     const date = rows[0] ? rocToDate(rows[0].Date) : null;
     let up = 0, down = 0, flat = 0, limitUp = 0, limitDown = 0;
@@ -377,7 +379,7 @@ async function earthquakes() {
 
 async function weather() {
   const [weather, air, seismic] = await Promise.all([
-    loadCwaWeather(get, now),
+    loadCwaWeather(get, now, forPages ? undefined : process.env.CWA_API_KEY),
     get('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=25.06&longitude=121.42&hourly=us_aqi,pm2_5,pm10&timezone=Asia%2FTaipei')
       .then(aqi => ({ aqi }), error => ({ error })),
     earthquakes().then(earthquakes => ({ earthquakes }), error => ({ error })),

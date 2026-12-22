@@ -108,7 +108,9 @@ export function renderWeather(w, els) {
   const update = formatTaipei(w.fetchedAt).slice(5);
   const source = w.source === 'Open-Meteo' ? 'Open-Meteo' : '中央氣象署鄉鎮預報';
   els.weatherMeta.textContent = [source, update && `更新 ${update}`].filter(Boolean).join('・');
-  els.weatherSource.innerHTML = `${source} ・ <a href="${CWA_URL}">氣象署原頁</a>`;
+  const hourlyCredit = f?.hourly?.source === 'cwa-opendata'
+    ? ' ・ <a href="https://opendata.cwa.gov.tw/dataset/all/F-D0047-069">逐時預報開放資料</a>' : '';
+  els.weatherSource.innerHTML = `${source} ・ <a href="${CWA_URL}">氣象署原頁</a>${hourlyCredit}`;
   renderAirQuality(w, currentHour, els);
   renderEarthquakes(w.earthquakes, els);
 

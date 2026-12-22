@@ -96,10 +96,10 @@
 <dialog id="settingsDialog">
   <form method="dialog" id="settingsForm">
     <h2>設定</h2>
-    <p class="muted">AI 導讀為可選模組，需要你自己的 API key。金鑰只存在這台裝置的 localStorage，不會上傳到任何伺服器（除了你指定的 API 端點）。</p>
+    <p class="muted">AI 導讀可用本機測試伺服器的 .env 金鑰，也可在下方設定。手動輸入的金鑰儲存在此瀏覽器，並且只送往你指定的 API 端點。</p>
     <label>API 端點（OpenAI 相容）<input name="endpoint" placeholder="https://api.openai.com/v1/chat/completions"></label>
     <label>API key<input name="apiKey" type="password" autocomplete="off" placeholder="sk-…"></label>
-    <label>模型<input name="model" placeholder="gpt-4o-mini"></label>
+    <label>模型<input name="model" autocapitalize="none" spellcheck="false"></label>
     <div class="dialog-actions">
       <button value="cancel" formnovalidate>取消</button>
       <button id="settingsSave" value="save">儲存</button>

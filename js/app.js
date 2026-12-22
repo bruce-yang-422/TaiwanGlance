@@ -3,6 +3,7 @@ import { renderOverview, renderFinance, renderEnergy, renderWatch } from './fina
 import { renderNews } from './news.js';
 import { renderWeather } from './weather.js';
 import { isIntraday, renderGuide, loadSettings, saveSettings } from './guide.js';
+import { DEFAULT_GUIDE_MODEL } from './openai.mjs';
 import { esc, taipeiNow } from './util.js';
 import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
@@ -96,7 +97,7 @@ $('settingsBtn').onclick = () => {
   const s = loadSettings();
   dialog.querySelector('[name=endpoint]').value = s.endpoint || '';
   dialog.querySelector('[name=apiKey]').value = s.apiKey || '';
-  dialog.querySelector('[name=model]').value = s.model || '';
+  dialog.querySelector('[name=model]').value = s.model || DEFAULT_GUIDE_MODEL;
   dialog.showModal();
 };
 $('settingsSave').onclick = () => {
