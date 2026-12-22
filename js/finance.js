@@ -127,7 +127,11 @@ export function renderFinance(f, els) {
 export function renderWatch(f, els) {
   const watch = loadWatch();
   const intra = f.intraday?.items || {};
-  els.watchMeta.textContent = [f.stocks?.date && `收盤 ${f.stocks.date}`, f.intraday?.source].filter(Boolean).join('・');
+  els.watchMeta.textContent = [
+    f.stocks?.date && `收盤 ${f.stocks.date}`,
+    f.intraday?.source,
+    f.retainedFrom?.otcWatch && '上櫃行情沿用前次資料',
+  ].filter(Boolean).join('・');
   const row = code => {
     const listed = f.stocks?.watch?.[code];
     const s = listed ?? f.otcWatch?.[code], i = intra[code];
@@ -169,7 +173,8 @@ export function renderEnergy(e, els) {
   const cpc95 = e.cpc?.find(r => r.name === '95無鉛汽油');
   els.energyLife.innerHTML = [
     ...(e.cpc || []).map(r => stat(`中油 ${esc(r.name)}`, `${fmt(r.price)} 元`, `生效 ${esc(r.effective)}`)),
-    stat('台電備轉容量率', e.taipower?.reserveRate != null ? `${fmt(e.taipower.reserveRate)}%` : '—', esc(e.taipower?.publishTime ?? '')),
+    stat('台電備轉容量率', e.taipower?.reserveRate != null ? `${fmt(e.taipower.reserveRate)}%` : '—',
+      [esc(e.taipower?.publishTime), e.retainedFrom?.taipower && '沿用前次資料'].filter(Boolean).join('<br>')),
   ].join('');
   const pricedWti = wtiPts.filter(p => Number.isFinite(p.y));
   const c = chg30(pricedWti);

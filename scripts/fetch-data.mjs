@@ -2,17 +2,28 @@
 // 用途：前端直抓多數官方端點會被 CORS 擋，改由本腳本（本機或 GitHub Actions）
 // 每小時抓取公開免註冊來源，輸出 data/*.json 供靜態頁面讀取。
 // 執行：node scripts/fetch-data.mjs
-import { writeFile, mkdir } from 'node:fs/promises';
+import { writeFile, mkdir, readFile } from 'node:fs/promises';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (TaiwanGlance data fetcher)' };
 const forPages = process.argv.includes('--pages');
 const repository = process.env.GITHUB_REPOSITORY;
+const publishedPages = process.env.TAIWANGLANCE_PAGES_URL;
 const now = new Date();
 const taipei = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
 const ymd = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 
-async function get(url, type = 'json') {
-  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15_000) });
+async function get(url, type = 'json', retry = false) {
+  let r;
+  try {
+    r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15_000) });
+  } catch (e) {
+    if (retry) return get(url, type);
+    throw e;
+  }
+  if (retry && r.status >= 500) {
+    await r.body?.cancel();
+    return get(url, type);
+  }
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   return type === 'json' ? r.json() : r.text();
 }
@@ -93,7 +104,7 @@ async function finance() {
     return { up, down, flat, limitUp, limitDown };
   });
   await step('otcWatch', async () => { // 上櫃全市場收盤
-    const rows = await get('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes');
+    const rows = await get('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes', 'json', true);
     const watch = {};
     for (const r of rows) {
       const close = num(r.Close);
@@ -284,8 +295,9 @@ async function energy() {
       .map(r => ({ name: r['產品名稱'], price: num(r['參考牌價_金額']), effective: rocToDate(r['牌價生效日期']) }));
   });
   await step('taipower', async () => {
-    const j = await get('https://service.taipower.com.tw/data/opendata/apply/file/d006020/001.json');
-    const r = j.records?.[1] || {};
+    const j = await get('https://service.taipower.com.tw/data/opendata/apply/file/d006020/001.json', 'json', true);
+    const r = j.records?.find(record => num(record.fore_peak_resv_rate) != null);
+    if (!r) throw new Error('查無台電備轉容量率');
     return { reserveRate: num(r.fore_peak_resv_rate), indicator: r.fore_peak_resv_indicator, publishTime: r.publish_time };
   });
   return out;
@@ -306,9 +318,38 @@ async function weather() { // 泰山區使用 Open-Meteo，另外附上中央氣
 
 // 公開部署只讀 dist/data，避免把倉庫裡的個人版快照混入 Pages。
 const outputDir = new URL(forPages ? '../dist/data/' : '../data/', import.meta.url);
+const localDataDir = new URL('../data/', import.meta.url);
+const hasOtcQuotes = data => Object.keys(data?.otcWatch ?? {}).length > 0;
+const hasPowerReserve = data => Number.isFinite(data?.taipower?.reserveRate);
+
+async function retainPrevious(data, file, key, usable) {
+  if (usable(data)) return;
+  let previous;
+  if (forPages && publishedPages) {
+    try {
+      const base = new URL(publishedPages.replace(/\/?$/, '/'));
+      if (base.protocol === 'https:') previous = await get(new URL(`data/${file}`, base));
+    } catch { /* 本次無法讀取已發布的資料，改試倉庫內的初始快照。 */ }
+  }
+  if (!usable(previous)) {
+    try {
+      previous = JSON.parse(await readFile(new URL(file, localDataDir), 'utf8'));
+    } catch { return; }
+  }
+  if (!usable(previous)) return;
+
+  // 只沿用允許發布的指定欄位，保留最早抓取時間，避免累次展延舊資料。
+  data[key] = previous[key];
+  data.retainedFrom = {
+    [key]: previous.retainedFrom?.[key] ?? previous.fetchedAt ?? '未知',
+  };
+}
+
 await mkdir(outputDir, { recursive: true });
 for (const [name, fn] of [['finance', finance], ['news', news], ['energy', energy], ['weather', weather]]) {
   const data = await fn();
+  if (name === 'finance') await retainPrevious(data, 'finance.json', 'otcWatch', hasOtcQuotes);
+  if (name === 'energy') await retainPrevious(data, 'energy.json', 'taipower', hasPowerReserve);
   if (forPages && name === 'finance' && !data.taiexHistory?.length && !data.stocks?.date) {
     throw new Error(`上市行情無法取得：${data.errors.join('；')}`);
   }
