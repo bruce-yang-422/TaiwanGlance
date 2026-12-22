@@ -1,0 +1,32 @@
+# 依賴與建置
+node_modules/
+dist/
+build/
+.cache/
+
+# 環境變數與金鑰（保留範例檔）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 資料快取（由 scripts/fetch-data.mjs / GitHub Actions 產生，不進版控）
+data/*.json
+!data/.gitkeep
+
+# 作業系統雜檔
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# 編輯器
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 日誌
+*.log
+npm-debug.log*
