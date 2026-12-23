@@ -5,15 +5,15 @@
 <h1 align="center">TaiwanGlance</h1>
 
 <p align="center">
-  A personal at-a-glance dashboard for Taiwan — markets, news, and weather on a single screen.
+  A personal at-a-glance dashboard for Taiwan — markets, news, energy, weather, and live traffic on a single screen.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/HTML%2FCSS%2FJS-no%20build-f5b942" alt="No build step">
   <img src="https://img.shields.io/badge/Node.js-22%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 22+">
-  <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="Zero dependencies">
-  <img src="https://img.shields.io/badge/PWA-ready-5A0FC8?logo=pwa&logoColor=white" alt="PWA">
-  <img src="https://img.shields.io/badge/GitHub%20Pages-deployed%20via%20Actions-222?logo=github" alt="GitHub Pages">
+  <img src="https://img.shields.io/badge/npm%20dependencies-0-brightgreen" alt="Zero dependencies">
+  <img src="https://img.shields.io/badge/PWA-offline%20ready-5A0FC8?logo=pwa&logoColor=white" alt="PWA">
+  <img src="https://img.shields.io/badge/GitHub%20Pages-Actions%20deploy-222?logo=github" alt="GitHub Pages">
   <img src="https://img.shields.io/badge/license-undecided-lightgrey" alt="License undecided">
 </p>
 
@@ -25,40 +25,41 @@
 
 ## Overview
 
-TaiwanGlance is a personal dashboard that shows only what matters for daily life in Taiwan: your money, your time, and what's happening around you. Glance at it, get the picture, close the tab.
+TaiwanGlance is a lightweight personal situation dashboard built around daily life and markets in Taiwan. Open it, scan what affects your finances, schedule, and commute, and close the tab — no real-time noise or high-frequency polling.
 
-The frontend is plain HTML, CSS, and JavaScript (ES modules) with no bundler. Most official Taiwanese open-data endpoints block cross-origin browser requests, so a Node.js script (`scripts/fetch-data.mjs`) pre-fetches everything on your machine or in GitHub Actions and writes four JSON files — `finance`, `news`, `energy`, and `weather` — which the page then reads.
+The frontend uses plain HTML, CSS, and native ES modules with no build step and no npm dependencies. Because most Taiwanese government and exchange open-data endpoints block cross-origin browser requests (CORS), a zero-dependency Node.js script (`scripts/fetch-data.mjs`) runs locally or in GitHub Actions to pre-fetch and normalize four JSON files (`finance.json`, `news.json`, `energy.json`, and `weather.json`) that the static frontend consumes.
 
 > [!NOTE]
-> The UI is in Traditional Chinese. Section names below are translated for reference.
+> The application interface is written in Traditional Chinese. English section labels below are translated for reference.
 
-## Features
+## Key Features
 
-- **Market overview** — TAIEX, TPEx index, TAIEX futures (day or night session, labeled with TAIFEX's trading date), USD/TWD with JPY and CNY cross rates, WTI crude, and current weather for the selected district. An intraday TAIEX snapshot is shown separately with its source and delay.
-- **Finance**
-  - Net buy/sell by the three major institutional investor groups (TWSE and TPEx).
-  - Market thermometer: advance/decline bar, limit-up/limit-down counts, turnover vs. the 20-day average, plus a one-line plain-language reading.
-  - Futures: front-month day and night sessions for TAIEX (TX), Electronics (TE), and Finance (TF) futures; foreign investors' net open interest in TAIEX futures; put/call open-interest ratio.
-  - Global links (optional): TSMC ADR (TSM), NVIDIA (NVDA), and the semiconductor ETF (SOXX) via Finnhub; the US 10-year Treasury yield and the broad US dollar index via FRED.
-- **Watchlist** — 22 tickers across five themed groups (exports & AI, manufacturing cycle, trade & logistics, domestic consumption & inflation, risk appetite). Add or remove tickers from the list stored in `localStorage`. With Fugle enabled, the dashboard requests intraday snapshots for the listed stocks and ETFs and shows each trade time. It keeps the latest published close when a newer quote is unavailable.
-- **News** — Headlines from Central News Agency (CNA) RSS feeds (politics, world, society, business) and Public Television Service (PTS). Items are de-duplicated across categories, gossip and lottery results are filtered out, and world news is kept only when it matches a keyword list. Each item is tagged when it mentions a watchlist company, a policy term (tariffs, rate moves, export controls), or a local area. Only titles, summaries, and timestamps are shown, linking back to the original article.
-- **Energy & commodities** — 30-day trends for WTI, Dubai, and Brent crude; sparklines for gold, copper, natural gas, wheat, soybeans, and corn; CPC retail fuel prices; Taipower's operating reserve margin; and a plain-language summary.
-- **Weather** — Switch between Taishan and Luzhou districts in New Taipei City. Shows current conditions, an hourly temperature curve, a 7-day forecast with rain probability and UV index, AQI (PM2.5/PM10), and M3.5+ earthquakes near Taiwan over the past 7 days.
-- **Live traffic cameras** — HLS streams from three New Taipei CCTV cameras (Taishan, Wugu, Luzhou). Streams connect only once scrolled into view and can be enlarged.
-- **Tear-off calendar** — Large date, weekday, Chinese lunar date (mapped to Chinese names in code rather than relying on each platform's `Intl` output), solar term, and a mini month view.
-- **AI briefing (optional, off by default)** — A plain-language summary of the day's market, energy, and news data, with gains in red and losses in green (Taiwan's convention). It never gives investment advice or predicts price moves. On weekdays from 09:00 to 13:30 it switches to a midday edition.
-- **Settings backup** — Export or import settings and the watchlist as JSON, optionally including API keys.
-- **PWA** — Use **安裝 App** (Install App) to add the dashboard to your desktop or home screen, or use Safari’s Share menu on iOS. The dashboard fetches current data when online and retains the last successful finance, news, energy, and weather downloads for offline viewing. Live cameras and API access require a connection. Select **套用新版** (Apply Update) when an update is ready. Light and dark themes follow the system setting.
+- **Market Overview** — TAIEX, TPEx index, front-month TAIEX futures (day or night session, labeled with TAIFEX's official trading date), USD/TWD (with JPY and CNY cross rates in local mode), WTI crude, and current weather for the selected district. Local mode also displays an intraday TAIEX snapshot with its source and delay.
+- **Finance & Market Breadth**
+  - **Institutional Flows**: Net buy/sell totals (in NT$100M) for foreign investors, investment trusts, and dealers across TWSE and TPEx, automatically summed when trading dates match, plus listed margin and short-sale balances. Public Pages displays TPEx open data with a direct link to TWSE's official table.
+  - **Market Thermometer**: Advance/decline breadth bar, limit-up/limit-down counts, turnover ratio vs. the 20-day average, 0050 vs. 0051 return spread (large-cap vs. mid-cap leadership), foreign investors' TAIEX futures net open interest, put/call open-interest ratio, night-futures-to-spot closing spread, USD/TWD, and margin change.
+  - **Futures**: Front-month day and night quotes for TAIEX (TX), Electronics (TE), and Finance (TF) futures alongside foreign futures positioning and put/call ratios.
+  - **Global Links (Optional)**: TSMC ADR (`TSM`), NVIDIA (`NVDA`), and the semiconductor ETF (`SOXX`) via Finnhub; US 10-year Treasury yield (`DGS10`) and broad US dollar index (`DTWEXBGS`) via FRED in local preview.
+  - Wide viewports (`min-width: 1500px` and `min-aspect-ratio: 3/2`) automatically expand into a three-column dashboard.
+- **Watchlist** — 22 default tickers organized into 5 macro themes (Exports & AI Engine, Manufacturing Cycle, Trade & Logistics, Domestic Consumption & Inflation, Capital & Risk Appetite), with per-group average returns. Toggle edit mode via the header icon button to add or remove tickers stored in `localStorage`. When Fugle is enabled, the app fetches intraday snapshots for up to 60 watchlist symbols with trade timestamps, falling back to official closing prices when no newer quote is available.
+- **Curated News** — Central News Agency (CNA) RSS feeds (Politics, World, Society, Business) plus Public Television Service (PTS) in local mode. Articles are deduplicated across categories by normalized URL, gossip and lottery draws are filtered out, and World headlines are kept only when matching curated keywords. Stories are automatically tagged for watched tickers, policy terms (export controls, rate hikes/cuts, tariffs), and local areas (Taishan, Wugu). Each tab shows 9 items by default with an expandable overflow list linking back to the source.
+- **Energy & Commodities** — 30-day multi-line chart for WTI, Brent, and Dubai crude oil; CPC retail gasoline and diesel prices; and Taipower's estimated operating reserve margin indicator. Local mode also renders 30-day commodity futures sparklines (gold, copper, natural gas, wheat, soybeans, corn) and highlights the largest mover (public Pages links out to Yahoo Finance instead). When AI briefings are enabled, the energy section is mirrored inside a collapsible panel here.
+- **Weather & Environment** — Switch between Taishan and Luzhou districts in New Taipei City. Displays current conditions, apparent temperature, humidity, sunrise/sunset, UV index, 3-hour precipitation probability bars (when CWA OpenData hourly data is available, otherwise falling back to daytime probability), observed rainfall (querying CWA rain stations `C1AI60`/`C0AD30` for 1h/3h/24h totals via `/api/weather-rain` in local mode, or falling back to township 1h observations), a 12-hour temperature and feels-like curve, a 7-day forecast, Air Quality (US AQI, PM2.5, PM10), and M3.5+ earthquakes near Taiwan over the past 7 days.
+- **Live Traffic Cameras** — Three New Taipei City CCTV HLS streams (Taishan, Wugu, Luzhou). Streams connect lazily via `IntersectionObserver` when scrolled into view (or only on manual click if `prefers-reduced-motion` is enabled) and support reload and enlarged modal viewing.
+- **Tear-Off Calendar** — Gregorian date, ROC year, weekday, Chinese lunar date (mapped in code to stems, branches, and Chinese numerals to avoid inconsistent mobile `Intl` output), solar terms, and a compact monthly calendar.
+- **AI Briefing (Optional, Off by Default)** — Generates a plain-language briefing from the day's market, energy, and news data alongside the five-group watchlist comparison bar chart, published night futures note, and 95-octane fuel price reminder. Uses Taiwan's color convention (red up, green down) and strictly avoids investment advice or predictions. Switches automatically to a midday edition on weekdays between 09:00 and 13:30 (Asia/Taipei).
+- **Settings Backup** — Export or import preferences and the watchlist as `taiwanglance-settings.json`, with an opt-in checkbox to include API keys.
+- **PWA & Offline Support** — Installable to desktop or home screen via the **安裝 App** button (with Safari Add-to-Home-Screen / Add-to-Dock guidance on Apple platforms). `sw.js` caches the app shell, while `js/pwa.js` caches the latest valid JSON datasets in Cache Storage for offline viewing. When a new deployment is ready, an **套用新版** button prompts reload. Light and dark themes follow the OS preference.
 
-## Architecture
+## Architecture & Data Flow
 
 ```mermaid
 flowchart LR
-  subgraph Sources["Public data sources"]
+  subgraph Sources["Public Data Sources"]
     S1["TWSE / TPEx / TAIFEX"]
-    S2["CNA RSS / PTS"]
-    S3["Energy Administration / CPC / Taipower / Yahoo Finance"]
-    S4["Central Weather Administration / Open-Meteo / USGS"]
+    S2["CNA RSS / PTS News"]
+    S3["Energy Admin / CPC / Taipower / Yahoo Finance"]
+    S4["CWA / Open-Meteo / USGS"]
   end
 
   F["scripts/fetch-data.mjs"]
@@ -71,203 +72,216 @@ flowchart LR
   SL --> B["Browser (index.html + js/)"]
   GP --> B
 
-  B -. "optional: user-supplied keys" .-> X["AI providers / CWA API / Fugle / Finnhub"]
-  SL -. "/api/guide, /api/market-data<br/>using local environment variables" .-> X
+  B -. "optional: user-entered keys" .-> X["AI Providers / CWA F-D0047-069 / Fugle / Finnhub"]
+  SL -. "POST /api/guide, /api/market-data<br/>using local env keys" .-> X
+  SL -. "POST /api/weather-rain<br/>using CWA_API_KEY" .-> R["CWA Rain Stations O-A0002-001"]
+  SL -. "POST /api/market-data<br/>using FRED_API_KEY" .-> FR["FRED API (local only)"]
 ```
 
-On `localhost` or `127.0.0.1`, the page reads `data/local/*.json` first and falls back to `data/*.json` (the snapshot committed to the repo). On any other host it reads `data/*.json` directly. Data is re-read on open only if the last read is more than 30 minutes old, then hourly after that — there's no high-frequency polling.
+When served from `localhost`, `127.0.0.1`, or `[::1]`, the frontend reads `data/local/*.json` first and falls back to the committed `data/*.json` baseline. On any other host it fetches `data/*.json` directly. Automatic reloads are throttled to at most once every 30 minutes on page focus/open and once per hour in the background, with a manual refresh button in the header.
 
-### Local mode vs. Pages mode
+### Local Mode vs. GitHub Pages Mode
 
-| | Local (`node scripts/fetch-data.mjs`) | Pages (`--pages`) |
+| Capability | Local (`node scripts/fetch-data.mjs`) | Pages (`node scripts/fetch-data.mjs --pages`) |
 | --- | --- | --- |
 | Output directory | `data/local/` | `dist/data/` |
-| Reads `TaiwanGlance.env` and `.env` | Yes | No |
-| USD/TWD | ExchangeRate-API (with JPY and CNY) | Central Bank of the ROC closing rate |
-| TWSE institutional flows (BFI82U) | Yes | Skipped |
-| Intraday snapshot (MIS, falling back to Yahoo) | Yes | Skipped |
-| Commodity futures (Yahoo Finance) | Yes | Skipped |
-| PTS news | Yes | Skipped |
-| CWA hourly forecast API | Used when `CWA_API_KEY` is set | Not used; parses the public CWA forecast pages instead |
+| Reads `TaiwanGlance.env` / `.env` | Yes | No |
+| USD/TWD exchange rate | ExchangeRate-API (with JPY & CNY crosses) | Central Bank of the ROC closing rate |
+| TWSE institutional flows (`BFI82U`) | Included | Skipped (UI links to TWSE table) |
+| Intraday snapshot (MIS → Yahoo fallback) | Included | Skipped |
+| Commodity futures (Yahoo Finance) | Included | Skipped (UI links to Yahoo Finance) |
+| PTS news | Included | Skipped |
+| CWA hourly API (`F-D0047-069`) | Used if `CWA_API_KEY` is set; falls back to public pages | Disabled; parses public CWA township pages |
+| Station rainfall (`O-A0002-001`) | Served via local `serve-local.mjs` | Unavailable; shows township 1h reading |
+| FRED Treasury & USD index | Served via local `serve-local.mjs` | Unavailable (local preview only) |
 
-If certain fields fail to fetch (TPEx index, TPEx quotes, TPEx institutional flows, Taipower reserve margin), the previous snapshot is reused and the UI marks it as carried over. In Pages mode, the script first tries the data already published on the live site.
+If resilient fields fail to fetch (TPEx index, TPEx closing quotes, TPEx institutional flows, or Taipower reserve margin), `fetch-data.mjs` carries over the last known good data with its original timestamp and flags it in the UI. In Pages mode, the script first tries to read the previously published site's JSON before falling back to the repository snapshot.
 
-## Project structure
+## Project Structure
 
 ```text
 TaiwanGlance/
-├── index.html                  # Page layout, settings dialog, sources footer
-├── css/style.css               # Styles (light/dark follows the system)
+├── index.html                        # App shell, settings dialog, dynamic sources footer
+├── css/
+│   └── style.css                     # Responsive layout and system dark/light styling
 ├── js/
-│   ├── app.js                  # Entry point: data loading, refresh cadence, settings, backup
-│   ├── finance.js              # Overview, institutional flows, thermometer, futures, watchlist, energy
-│   ├── news.js                 # News panel and keyword tags
-│   ├── weather.js              # Weather, AQI, earthquakes
-│   ├── weather-chart.js        # Hourly temperature chart
-│   ├── calendar.js             # Tear-off calendar and lunar date mapping
-│   ├── cameras.js              # Traffic CCTV player (hls.js)
-│   ├── guide.js                # AI briefing
-│   ├── ai-providers.mjs        # AI providers and models (shared by browser and local server)
-│   ├── market-providers.mjs    # Fugle / Finnhub / FRED clients
-│   ├── market-data.js          # Market data API settings and loading
-│   ├── cwa-weather.mjs         # Weather districts and CWA OpenData client
-│   ├── preferences.mjs         # Settings storage, export, import
-│   ├── watchlist.mjs           # Watchlist groups
-│   ├── market-time.js          # Trading-day and data-date labels
-│   └── util.js                 # Number formatting, SVG charts
+│   ├── app.js                        # Entry point: refresh cadence, 3-col layout, settings & backup
+│   ├── pwa.js                        # PWA install flow, offline JSON snapshot cache, SW updates
+│   ├── finance.js                    # Overview, institutional flows, thermometer, futures, watchlist, energy
+│   ├── news.js                       # News tabs, overflow disclosure, and keyword tagging
+│   ├── weather.js                    # Weather panel, rain probability, observed rain, AQI, earthquakes
+│   ├── weather-chart.js              # 12-hour temperature & apparent temperature SVG chart
+│   ├── calendar.js                   # Tear-off calendar, lunar mapping, solar terms
+│   ├── cameras.js                    # Lazy-loaded HLS CCTV player (hls.js) and modal dialog
+│   ├── guide.js                      # AI briefing pipeline, 5-group comparison, highlight styling
+│   ├── ai-providers.mjs              # AI provider configs and payload builders (browser + server)
+│   ├── market-providers.mjs          # Fugle, Finnhub, and FRED clients
+│   ├── market-data.js                # Market API settings UI and fetch scheduler
+│   ├── cwa-weather.mjs               # District definitions, CWA OpenData hourly & rainfall clients
+│   ├── preferences.mjs               # Settings persistence, schema validation, JSON import/export
+│   ├── watchlist.mjs                 # Default watchlist groups and localStorage helpers
+│   ├── market-time.js                # Trading-day helpers and data-age badges
+│   └── util.js                       # Number formatting, API source badges, SVG charts
 ├── scripts/
-│   ├── fetch-data.mjs          # Data pre-fetcher (zero dependencies)
-│   ├── market-reports.mjs      # TWSE / TAIFEX report parsers
-│   ├── cwa-weather.mjs         # Parser for the public CWA forecast pages
-│   ├── serve-local.mjs         # Local preview server and API proxy
-│   └── local-env.mjs           # Local environment file loader
-├── data/                       # Committed data snapshot; local output goes to data/local/
-├── .github/workflows/update-data.yml  # Hourly fetch and Pages deploy
-├── .env.example                # Environment variable template
-├── manifest.webmanifest        # PWA manifest
-├── sw.js                       # Service worker
-└── icons/                      # App and interface icons
+│   ├── fetch-data.mjs                # Zero-dependency data pre-fetcher
+│   ├── market-reports.mjs            # Parsers for TWSE and TAIFEX reports
+│   ├── cwa-weather.mjs               # Parser for public CWA township forecast pages
+│   ├── serve-local.mjs               # Loopback static server and local API proxy (127.0.0.1)
+│   └── local-env.mjs                 # Loader for TaiwanGlance.env and .env
+├── data/                             # Committed baseline snapshots (local fetches write to data/local/)
+├── icons/                            # PWA icons, weather symbols, and UI SVG icons
+├── .github/workflows/update-data.yml # Hourly fetch and GitHub Pages deployment workflow
+├── .env.example                      # Local environment variable template
+├── manifest.webmanifest              # Web App Manifest
+├── sw.js                             # Service Worker for app-shell caching
+└── LICENSE                           # Licensing notice
 ```
 
-## Getting started
+## Getting Started
 
 ### Prerequisites
 
-- Node.js 22 or later to load local environment files. GitHub Actions also uses Node 22.
-- No `npm install` — the project has no package dependencies.
+- **Node.js 22+**: Required for built-in environment file loading (`process.loadEnvFile`) and matches the GitHub Actions runtime.
+- **No installation required**: There is no `package.json` and zero npm packages to install.
 
-### Run locally
+### Run Locally
 
 ```bash
-# 1. (Optional) Create your env file and add API keys
+# 1. (Optional) Copy the env template and add your API keys
 cp .env.example .env
 
-# 2. Fetch data into data/local/
+# 2. Pre-fetch fresh datasets into data/local/
 node scripts/fetch-data.mjs
 
-# 3. Start the local preview server (port 5501 by default)
+# 3. Start the local preview server (defaults to port 5501)
 node scripts/serve-local.mjs
 ```
 
-Open <http://127.0.0.1:5501/index.html>. If VS Code Live Server is already running on port 5501, stop it first. You can pass a different port as the first argument, for example `node scripts/serve-local.mjs 8080`.
+Open <http://127.0.0.1:5501/index.html>. To use another port, pass it as the first argument:
+
+```bash
+node scripts/serve-local.mjs 8080
+```
 
 > [!NOTE]
-> Use `serve-local.mjs` for preview. It binds only to `127.0.0.1` and serves only site files on its allowlist.
+> If VS Code Live Server is running on port `5501`, stop it first and preview through `serve-local.mjs` instead. The server binds strictly to `127.0.0.1` and serves only allowlisted site assets so local `.env` files are never exposed.
 
 ## Configuration
 
-### Environment variables (`TaiwanGlance.env` and `.env`)
+### Local Environment Files (`TaiwanGlance.env` and `.env`)
 
-Local scripts read the optional `TaiwanGlance.env` and `.env` files from the project root. Existing process variables take priority, followed by `TaiwanGlance.env` and then `.env`. `fetch-data.mjs` uses `CWA_API_KEY`, and `serve-local.mjs` uses the other keys to call APIs on the browser's behalf. Restart the preview server after editing either file.
+Local scripts load optional `TaiwanGlance.env` and `.env` files from the repository root (both are gitignored). Precedence for duplicate keys is: **existing process environment → `TaiwanGlance.env` → `.env`**.
 
-A key icon marks data retrieved through an authenticated API. An adjacent `.env` icon appears when the key came from a local environment file. The local preview prefers environment-file keys for supported AI and market providers. Weather prefers any still-current hourly forecast retrieved with an environment-file key by `node scripts/fetch-data.mjs`.
+- `fetch-data.mjs` uses `CWA_API_KEY`.
+- `serve-local.mjs` proxies AI, market data, and rainfall station requests using the remaining keys so secrets stay out of browser storage. Restart `serve-local.mjs` after editing either file.
+- Data fetched via an authenticated API displays a key icon; an adjacent `.env` icon indicates the key came from a local environment file. Local preview prioritizes environment-file keys for supported AI and market providers, and weather prefers any non-stale hourly forecast fetched with an environment-file key by `fetch-data.mjs`.
 
 | Variable | Purpose |
 | --- | --- |
 | `OPENAI_API_KEY` | AI briefing via OpenAI |
 | `GEMINI_API_KEY` | AI briefing via Google Gemini |
 | `ANTHROPIC_API_KEY` | AI briefing via Anthropic Claude |
-| `ANTHROPIC_WORKSPACE_ID` | Workspace ID for organization-wide Claude keys (optional) |
-| `CWA_API_KEY` | Central Weather Administration open-data key for Taishan/Luzhou hourly forecasts (format `CWA-…`) |
-| `FUGLE_API_KEY` | Fugle market data API, for watchlist quotes |
-| `FINNHUB_API_KEY` | Finnhub, for TSM / NVDA / SOXX quotes |
-| `FRED_API_KEY` | FRED, for the US 10-year yield and broad dollar index (32 lowercase alphanumeric characters) |
+| `ANTHROPIC_WORKSPACE_ID` | Optional Workspace ID for organization-scoped Claude keys |
+| `CWA_API_KEY` | CWA OpenData key (`CWA-…`) for Taishan/Luzhou hourly forecasts and local rain station observations |
+| `FUGLE_API_KEY` | Fugle market data token for watchlist intraday snapshots (up to 60 symbols) |
+| `FINNHUB_API_KEY` | Finnhub token for `TSM`, `NVDA`, and `SOXX` quotes |
+| `FRED_API_KEY` | FRED API v1 key (32 lowercase alphanumeric chars) for `DGS10` and `DTWEXBGS` (local preview only) |
 
-### In-app settings
+### In-App Settings
 
-Click **設定** (Settings) in the top-right corner. Everything is stored in this device's `localStorage` only.
+Click **設定** (Settings) in the top-right corner. All values are stored locally in the browser's `localStorage`:
 
-- **AI briefing** — toggle, provider, API key, model, and an optional Workspace ID for Claude.
-- **Weather** — default district and CWA key. With a key set, the browser calls the CWA hourly forecast API directly.
-- **Market data APIs** — enable Fugle, Finnhub, and FRED individually and enter tokens. In local preview, tokens from environment files take priority. FRED works through the local preview server.
-- **Settings backup** — export or import `taiwanglance-settings.json`. If you include API keys, they're saved in the file as plain text.
+- **AI Briefing** — Enable/disable toggle, provider, endpoint, API key, preset or custom model ID, and optional Claude Workspace ID.
+- **Weather** — Default district (Taishan or Luzhou) and CWA key (when set, the browser calls the CWA hourly forecast API directly).
+- **Market Data APIs** — Individual toggles and tokens for Fugle, Finnhub, and FRED (local preview prefers environment-file tokens; FRED requires the local preview server).
+- **Settings Backup** — Export or import `taiwanglance-settings.json`. Enabling **Include API keys** writes keys in plain text; handle exported files carefully.
 
-### AI briefing
+### AI Briefing Models & Flow
 
-| Provider | Default (low-cost) model | Advanced model |
+| Provider | Default (Low-Cost) Model | Advanced Model |
 | --- | --- | --- |
 | OpenAI | `gpt-6-luna` | `gpt-6.1-terra` |
 | Google Gemini | `gemini-3.5-flash-lite` | `gemini-3.8-flash` |
 | Anthropic Claude | `claude-haiku-5-5` | `claude-sonnet-5-6` |
-| Custom (OpenAI-compatible) | Your own endpoint and model ID | — |
-
-How a briefing is generated:
+| Custom (OpenAI-compatible) | User-specified endpoint and model ID | — |
 
 ```mermaid
 flowchart TD
-  A["AI briefing enabled"] --> B{"Attempted in the last 10 minutes?"}
-  B -- Yes --> C["Show cached briefing"]
-  B -- No --> F{"Key available for local preview?"}
-  F -- Yes --> G["POST /api/guide<br/>serve-local.mjs calls the provider"]
-  F -- No --> D{"API key in browser settings?"}
-  D -- Yes --> E["Browser calls the AI provider directly"]
-  D -- No --> H["Prompt to add an API key in settings"]
-  E & G --> I["Save to localStorage and render<br/>midday edition on weekdays 09:00–13:30"]
+  A["AI briefing enabled"] --> B{"Attempted within the<br/>10-minute cooldown?"}
+  B -- Yes --> C["Render cached briefing from localStorage"]
+  B -- No --> D{"Key available on local server?<br/>(GET /api/guide)"}
+  D -- Yes --> E["POST /api/guide<br/>proxied by serve-local.mjs"]
+  D -- No --> F{"API key saved in browser settings?"}
+  F -- Yes --> G["Browser calls AI provider directly"]
+  F -- No --> H["Prompt user to configure an API key"]
+  E & G --> I["Cache in localStorage & render<br/>midday edition on weekdays 09:00–13:30"]
 ```
 
-The cached briefing is shared across tabs. After an hour of inactivity, the next interaction re-reads the data and refreshes the briefing.
+Briefing cache and cooldown timestamps are shared across browser tabs via `localStorage` (`tg-guide-cache-v1`) and coordinated with the Web Locks API. Returning after an hour of inactivity triggers a fresh data load and briefing update.
 
 ## Deploying to GitHub Pages
 
-`.github/workflows/update-data.yml` runs `node scripts/fetch-data.mjs --pages`, bundles the site files with `dist/data/`, and publishes them with `actions/deploy-pages`. It runs:
+[`.github/workflows/update-data.yml`](.github/workflows/update-data.yml) fetches public data, assembles the site into `dist/`, and publishes via `actions/deploy-pages`. It triggers on:
 
-- Every hour at minute 5 (`cron: '5 * * * *'`).
-- On pushes to the default branch that touch site files (`scripts/`, `js/`, `css/`, `index.html`, and so on).
-- Manually via **Run workflow** on the Actions tab.
+- Hourly schedule at minute 5 (`cron: '5 * * * *'`).
+- Pushes to `main` modifying site assets, scripts, or the workflow file itself.
+- Manual **Run workflow** dispatch from the Actions tab (linked by the header's **手動更新** button on Pages deployments).
 
 ```mermaid
 sequenceDiagram
-  participant T as Schedule / push / manual
+  participant T as Schedule / Push / Manual
   participant B as build job
   participant D as deploy job
   participant P as GitHub Pages
-  T->>B: Trigger workflow
+
+  T->>B: Trigger Update TaiwanGlance
   B->>B: node scripts/fetch-data.mjs --pages
-  B->>B: Copy site files into dist/
+  B->>B: Copy static assets to dist/ & inject asset hash into sw.js
   B->>D: Upload Pages artifact
   D->>P: actions/deploy-pages
 ```
 
-To set it up:
+### Setup
 
-1. Push the repository to GitHub.
-2. Go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-3. Make sure the workflow is enabled on the Actions tab, and optionally run it once by hand to verify.
+1. Push this repository to GitHub.
+2. Open **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. Verify `Update TaiwanGlance` is enabled under the **Actions** tab and run it manually once to confirm deployment.
 
-The workflow only needs `contents: read`; data is never committed back to the repo. The site's **手動更新** (Manual update) link opens this workflow's page.
+The workflow requires only `contents: read` and never commits fetched data back into Git history.
 
 > [!IMPORTANT]
-> Pages mode reads no secrets. Visitors must enter their own keys in the in-app settings to use the AI briefing or market data APIs, and FRED isn't available on the public site.
+> GitHub Pages mode does not read repository secrets. Visitors who want AI briefings, CWA hourly API forecasts, Fugle, or Finnhub on a public deployment must enter their own keys in in-app settings. FRED is unavailable on static Pages due to CORS.
 
-## Data sources
+## Data Sources
 
-| Data | Source |
+| Category | Provider |
 | --- | --- |
-| TAIEX, TWSE closing prices, market breadth, margin trading, institutional flows | Taiwan Stock Exchange (TWSE) OpenAPI and reports |
-| TPEx index, TPEx closing prices, TPEx institutional flows | Taipei Exchange (TPEx) OpenAPI |
-| Futures quotes, foreign futures positions, put/call ratio | Taiwan Futures Exchange (TAIFEX) OpenAPI and reports |
-| Intraday snapshot | TWSE Market Information System (MIS); falls back to Yahoo Finance (about 15–20 min delayed) |
-| USD/TWD | ExchangeRate-API (local), Central Bank of the ROC (Pages) |
-| International crude oil | Energy Administration, Ministry of Economic Affairs (data.gov.tw dataset 6029) |
-| Commodity futures | Yahoo Finance daily futures data |
-| Retail fuel prices, operating reserve margin | CPC Corporation and Taipower open data |
-| News | CNA RSS, PTS News |
-| Weather forecasts | CWA township forecast pages, CWA OpenData F-D0047-069 |
+| TAIEX, TWSE closes, breadth, margin trading, TWSE institutional flows | Taiwan Stock Exchange (TWSE) OpenAPI & web reports |
+| TPEx index, TPEx closes, TPEx institutional flows | Taipei Exchange (TPEx) OpenAPI |
+| Futures quotes (TX/TE/TF), foreign futures OI, put/call ratio | Taiwan Futures Exchange (TAIFEX) OpenAPI & web reports |
+| Intraday snapshot (local mode) | TWSE MIS; falls back to Yahoo Finance (~15–20 min delayed) |
+| USD/TWD exchange rate | ExchangeRate-API (local), Central Bank of the ROC (Pages) |
+| International crude oil | Energy Administration, MOEA (data.gov.tw dataset 6029) |
+| Commodity futures (local mode) | Yahoo Finance daily futures charts |
+| Retail fuel prices & power reserve margin | CPC Corporation & Taipower open data |
+| News | Central News Agency (CNA) RSS, PTS News (local mode) |
+| Weather forecasts & observed rainfall | CWA township forecast pages, CWA OpenData `F-D0047-069` (hourly) & `O-A0002-001` (rainfall stations) |
 | Air quality | Open-Meteo Air Quality (CAMS, CC BY 4.0) |
-| Earthquakes | US Geological Survey (USGS) |
-| Traffic cameras | New Taipei City Transportation Department |
-| Global links (optional) | Fugle, Finnhub, FRED |
+| Earthquakes | U.S. Geological Survey (USGS) |
+| Live traffic cameras | New Taipei City Transportation Department CCTV HLS streams |
+| Global links & intraday watchlist quotes (optional) | Fugle, Finnhub, FRED (`DGS10`, `DTWEXBGS`) |
 
-Links to every source are listed in the page footer; optional sources that aren't in use are hidden automatically. All figures are for reference only and do not constitute investment advice.
+Active source links are listed dynamically in the page footer while unused optional sources stay hidden. All figures are for informational purposes only and do not constitute investment advice.
 
-## Known limitations
+## Known Limitations
 
-- Most official open data is published after the close, so the index and stock prices shown during trading hours are from the latest trading day. The intraday snapshot is shown separately with its source and delay.
-- When TWSE's breadth statistics are unavailable, limit-up/limit-down counts are estimated from moves of ±9.5% or more, and the UI says so.
-- Solar terms come from an approximate lookup table and may be off by a day.
-- World news is filtered by keywords, so some stories may be missed or misclassified.
-- Tickers added to the watchlist that aren't in the pre-fetched TWSE/TPEx closing data (for example, emerging-market stocks) show "—" for price.
+- Most official exchange open data is published after market close, so main index and stock cards show the latest completed trading day during market hours; intraday snapshots are displayed separately with source and delay labels.
+- When TWSE's official breadth summary is unavailable, limit-up/limit-down counts are estimated from daily moves of ±9.5% or more and labeled accordingly.
+- Solar term dates come from a fixed approximate lookup table and may differ from astronomical dates by ±1 day.
+- World news relies on keyword filtering, which may occasionally miss or misclassify stories.
+- Custom watchlist tickers outside pre-fetched TWSE/TPEx closing lists (such as emerging-market stocks) display `—` for price.
+- On browsers without native HLS support (non-Safari), playing a live traffic camera dynamically loads `hls.js@1.7.5` from jsDelivr CDN with Subresource Integrity (SRI) verification. Live streams and external APIs require network connectivity.
 
 ## License
 
-A license hasn't been chosen yet; until then, all rights are reserved. See [LICENSE](LICENSE). Third-party data is subject to each source's own terms.
+A license has not yet been selected; all rights are reserved until one is chosen. See [LICENSE](LICENSE) for details. Third-party datasets and APIs remain governed by their respective providers' terms and licenses.
