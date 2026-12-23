@@ -5,7 +5,7 @@ const cacheName = prefix + release;
 const legacyCache = /^taiwanglance-v\d+$/;
 const shell = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
-  'icons/app.svg', 'icons/api-key.svg', 'icons/env-file.svg', 'icons/trend-up.svg', 'icons/trend-down.svg', 'icons/disclosure.svg',
+  'icons/logo.svg', 'icons/favicon.ico', 'icons/api-key.svg', 'icons/env-file.svg', 'icons/trend-up.svg', 'icons/trend-down.svg', 'icons/disclosure.svg',
   'icons/edit.svg', 'icons/check.svg',
   'icons/weather-sunny.svg', 'icons/weather-partly.svg', 'icons/weather-cloudy.svg', 'icons/weather-showers.svg',
   'icons/weather-rainy.svg', 'icons/weather-thunder.svg', 'icons/weather-foggy.svg', 'icons/weather-snowy.svg',

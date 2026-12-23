@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icons/app.svg" alt="TaiwanGlance" width="96" height="96">
+  <img src="icons/logo.svg" alt="TaiwanGlance" width="96" height="96">
 </p>
 
 <h1 align="center">TaiwanGlance</h1>
