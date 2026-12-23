@@ -10,9 +10,13 @@ export const cls = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const taipeiNow = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
 
-export function apiSourceBadge(source, detail = '資料', compactLabel = false) {
+export function apiSourceBadge(source, detail = '資料', { fromEnvFile = false } = {}) {
   const label = esc(`${detail}由 ${source} 授權 API 取得`);
-  return `<span class="api-source-badge${compactLabel ? ' api-source-chip' : ''}" role="img" aria-label="${label}" title="${label}">${compactLabel ? '✓ API' : '✓'}</span>`;
+  const keyIcon = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="11" r="2.5"/><path d="m7 9 6-6m-3 3 2 2"/></svg>';
+  const api = `<span class="api-source-badge" role="img" aria-label="${label}" title="${label}">${keyIcon}API</span>`;
+  if (!fromEnvFile) return api;
+  const envLabel = esc(`${source} API 金鑰來自本機環境檔（TaiwanGlance.env 或 .env）`);
+  return `<span class="api-source-label">${api}<span class="api-source-badge api-source-env" role="img" aria-label="${envLabel}" title="${envLabel}">.env</span></span>`;
 }
 
 // 多線曲線圖（時間顆粒用曲線，不用卡片）

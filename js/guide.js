@@ -1,6 +1,6 @@
 // AI 導讀需由使用者在設定中啟用。
-// 手動金鑰從瀏覽器設定讀取，本機 .env 金鑰則由 Node 預覽伺服器使用。
-import { cls, esc, fmt, signed, taipeiNow } from './util.js';
+// 手動金鑰從瀏覽器設定讀取，環境變數檔的金鑰則由 Node 預覽伺服器使用。
+import { apiSourceBadge, cls, esc, fmt, signed, taipeiNow } from './util.js';
 import { dataAgeBadge, latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
 import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from './ai-providers.mjs';
@@ -143,15 +143,19 @@ async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, sig
   const { endpoint, apiKey, model: selectedModel, workspaceId } = profiles[provider] ?? {};
   const model = selectedModel || (config ?? AI_PROVIDERS.openai).models[0].id;
   let local = false;
-  if (!apiKey && config && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+  if (config && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
     local = await fetch('api/guide', { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) })
-      .then(async response => response.ok && (await response.json()).providers?.includes(provider))
+      .then(async response => {
+        if (!response.ok) return false;
+        const { providers, envFileProviders } = await response.json();
+        return (apiKey ? envFileProviders : providers)?.includes(provider) === true;
+      })
       .catch(() => false);
   }
   if (signal.aborted || !loadSettings().guideEnabled) return;
   if (!apiKey && !local) {
     if (renderSavedGuide(els)) return;
-    els.guideBody.innerHTML = '<p class="muted">請到「設定」填入 API key。本機預覽也能使用 .env 的金鑰。</p>';
+    els.guideBody.innerHTML = '<p class="muted">請到「設定」填入 API key。本機預覽也能使用環境變數檔的金鑰。</p>';
     return;
   }
   const watchlist = loadWatch();
@@ -201,7 +205,7 @@ async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, sig
     }
     const attemptedAt = Date.now();
     saveGuideCache({ ...previous, attemptedAt });
-    if (previous.result) els.guideMeta.textContent += '・更新中…';
+    if (previous.result) els.guideMeta.append('・更新中…');
     else els.guideBody.innerHTML = '<p class="muted">導讀產生中…</p>';
     const response = await fetch(request.endpoint, {
       method: 'POST', headers: request.headers, redirect: 'error',
@@ -214,26 +218,28 @@ async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, sig
     if (finishReason === 'length') throw new Error('導讀未完整產生');
     if (typeof text !== 'string' || !text.trim()) throw new Error('API 未回傳導讀內容');
     const result = { text, generatedAt: Date.now(), dataDate: marketDay(dataDate), intraday,
-      crudeDate: marketDay(data.energy?.crude?.at(-1)?.date) };
+      crudeDate: marketDay(data.energy?.crude?.at(-1)?.date), fromEnvFile: local && payload.fromEnvFile === true };
     saveGuideCache({ attemptedAt, result });
     displayGuide(els, result);
   } catch (e) {
     if (signal.aborted || !loadSettings().guideEnabled) return;
     if (renderSavedGuide(els)) {
-      els.guideMeta.textContent += '・本次更新失敗';
+      els.guideMeta.append('・本次更新失敗');
       return;
     }
-    const hint = local ? '請確認本機 .env 的金鑰與模型權限。' :
-      provider === 'claude' && e.message === 'API 回應 401' ? '請確認 Claude 金鑰、Workspace ID 及瀏覽器存取權限。若組織限制瀏覽器存取，可用本機 .env。' :
+    const hint = local ? '請確認本機環境變數檔的金鑰與模型權限。' :
+      provider === 'claude' && e.message === 'API 回應 401' ? '請確認 Claude 金鑰、Workspace ID 及瀏覽器存取權限。若組織限制瀏覽器存取，可用本機環境變數檔。' :
         '請確認設定中的端點、金鑰與模型。';
     els.guideBody.innerHTML = `<p class="muted">導讀產生失敗：${esc(e.message)}。${hint}</p>`;
   }
 }
 
-function displayGuide(els, { text, generatedAt, dataDate, intraday, crudeDate }, cached = false) {
+function displayGuide(els, { text, generatedAt, dataDate, intraday, crudeDate, fromEnvFile }, cached = false) {
   const timestamp = new Date(generatedAt).toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(5, 16).replace('-', '/');
   const date = dataDate ? `・文中收盤基準 ${dataDate.replaceAll('-', '/')}` : '';
-  els.guideMeta.textContent = `AI 導讀・${cached ? '沿用' : '產生'} ${timestamp}${date}・${intraday ? '盤中版' : '收盤版'}`;
+  const meta = `AI 導讀・${cached ? '沿用' : '產生'} ${timestamp}${date}・${intraday ? '盤中版' : '收盤版'}`;
+  const badge = apiSourceBadge('AI 服務', '導讀', { fromEnvFile: fromEnvFile === true });
+  els.guideMeta.innerHTML = `${esc(meta)} ${badge}`;
   els.guideBody.dataset.generatedAt = String(generatedAt);
   // 只允許 mark/span/h3/p/br，其餘標籤跳脫。
   const formatted = esc(text.trim().replace(/^```(?:html|markdown)?\s*\r?\n|\r?\n```$/gi, ''))
@@ -258,7 +264,7 @@ function displayGuide(els, { text, generatedAt, dataDate, intraday, crudeDate },
     .find(heading => /能源|原物料/.test(heading.textContent))?.parentElement;
   els.energyAi.hidden = !energy;
   if (energy) {
-    els.energyAi.innerHTML = `<h3>能源 AI 導讀</h3><p class="muted">產生 ${timestamp} ${dataAgeBadge(crudeDate, '原油至 ')}</p>`;
+    els.energyAi.innerHTML = `<h3>能源 AI 導讀</h3><p class="muted">產生 ${timestamp} ${dataAgeBadge(crudeDate, '原油至 ')} ${badge}</p>`;
     for (const content of [...energy.children].slice(1)) els.energyAi.append(content.cloneNode(true));
   }
 }

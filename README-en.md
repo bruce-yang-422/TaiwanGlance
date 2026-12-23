@@ -66,13 +66,13 @@ flowchart LR
   F -- "local run" --> L["data/local/*.json"]
   F -- "--pages (GitHub Actions)" --> D["dist/data/*.json"]
 
-  L --> SL["scripts/serve-local.mjs<br/>127.0.0.1:5502"]
+  L --> SL["scripts/serve-local.mjs<br/>127.0.0.1:5501"]
   D --> GP["GitHub Pages"]
   SL --> B["Browser (index.html + js/)"]
   GP --> B
 
   B -. "optional: user-supplied keys" .-> X["AI providers / CWA API / Fugle / Finnhub"]
-  SL -. "/api/guide, /api/market-data<br/>using keys from .env" .-> X
+  SL -. "/api/guide, /api/market-data<br/>using local environment variables" .-> X
 ```
 
 On `localhost` or `127.0.0.1`, the page reads `data/local/*.json` first and falls back to `data/*.json` (the snapshot committed to the repo). On any other host it reads `data/*.json` directly. Data is re-read on open only if the last read is more than 30 minutes old, then hourly after that — there's no high-frequency polling.
@@ -82,7 +82,7 @@ On `localhost` or `127.0.0.1`, the page reads `data/local/*.json` first and fall
 | | Local (`node scripts/fetch-data.mjs`) | Pages (`--pages`) |
 | --- | --- | --- |
 | Output directory | `data/local/` | `dist/data/` |
-| Reads `.env` | Yes | No |
+| Reads `TaiwanGlance.env` and `.env` | Yes | No |
 | USD/TWD | ExchangeRate-API (with JPY and CNY) | Central Bank of the ROC closing rate |
 | TWSE institutional flows (BFI82U) | Yes | Skipped |
 | Intraday snapshot (MIS, falling back to Yahoo) | Yes | Skipped |
@@ -120,7 +120,7 @@ TaiwanGlance/
 │   ├── market-reports.mjs      # TWSE / TAIFEX report parsers
 │   ├── cwa-weather.mjs         # Parser for the public CWA forecast pages
 │   ├── serve-local.mjs         # Local preview server and API proxy
-│   └── local-env.mjs           # .env loader
+│   └── local-env.mjs           # Local environment file loader
 ├── data/                       # Committed data snapshot; local output goes to data/local/
 ├── .github/workflows/update-data.yml  # Hourly fetch and Pages deploy
 ├── .env.example                # Environment variable template
@@ -133,7 +133,7 @@ TaiwanGlance/
 
 ### Prerequisites
 
-- Node.js 22 or later (needed to load `.env` locally; GitHub Actions also uses Node 22).
+- Node.js 22 or later to load local environment files. GitHub Actions also uses Node 22.
 - No `npm install` — the project has no package dependencies.
 
 ### Run locally
@@ -145,20 +145,22 @@ cp .env.example .env
 # 2. Fetch data into data/local/
 node scripts/fetch-data.mjs
 
-# 3. Start the local preview server (port 5502 by default)
+# 3. Start the local preview server (port 5501 by default)
 node scripts/serve-local.mjs
 ```
 
-Open <http://127.0.0.1:5502/>. To use a different port, pass it as the first argument, e.g. `node scripts/serve-local.mjs 8080`.
+Open <http://127.0.0.1:5501/index.html>. If VS Code Live Server is already running on port 5501, stop it first. You can pass a different port as the first argument, for example `node scripts/serve-local.mjs 8080`.
 
 > [!NOTE]
-> Opening `index.html` directly from disk won't work because the browser blocks `fetch` for `data/`. Serve it over HTTP. `serve-local.mjs` binds to `127.0.0.1` only and serves an allowlist of site files, so `.env` and other files in the working directory are never exposed.
+> Use `serve-local.mjs` for preview. It binds only to `127.0.0.1` and serves only site files on its allowlist.
 
 ## Configuration
 
-### Environment variables (`.env`)
+### Environment variables (`TaiwanGlance.env` and `.env`)
 
-`.env` is for local use only. `fetch-data.mjs` reads `CWA_API_KEY`; `serve-local.mjs` reads the rest and calls the APIs on the browser's behalf, so these keys never reach the page.
+Local scripts read the optional `TaiwanGlance.env` and `.env` files from the project root. Existing process variables take priority, followed by `TaiwanGlance.env` and then `.env`. `fetch-data.mjs` uses `CWA_API_KEY`, and `serve-local.mjs` uses the other keys to call APIs on the browser's behalf. Restart the preview server after editing either file.
+
+A key icon marks data retrieved through an authenticated API. An adjacent `.env` icon appears when the key came from a local environment file. The local preview prefers environment-file keys for supported AI and market providers. Weather prefers any still-current hourly forecast retrieved with an environment-file key by `node scripts/fetch-data.mjs`.
 
 | Variable | Purpose |
 | --- | --- |
@@ -177,7 +179,7 @@ Click **設定** (Settings) in the top-right corner. Everything is stored in thi
 
 - **AI briefing** — toggle, provider, API key, model, and an optional Workspace ID for Claude.
 - **Weather** — default district and CWA key. With a key set, the browser calls the CWA hourly forecast API directly.
-- **Market data APIs** — enable Fugle, Finnhub, and FRED individually and enter tokens. In local preview, a blank token falls back to `.env`. FRED works only through the local preview server.
+- **Market data APIs** — enable Fugle, Finnhub, and FRED individually and enter tokens. In local preview, tokens from environment files take priority. FRED works through the local preview server.
 - **Settings backup** — export or import `taiwanglance-settings.json`. If you include API keys, they're saved in the file as plain text.
 
 ### AI briefing
@@ -195,11 +197,11 @@ How a briefing is generated:
 flowchart TD
   A["AI briefing enabled"] --> B{"Attempted in the last 10 minutes?"}
   B -- Yes --> C["Show cached briefing"]
-  B -- No --> D{"API key in settings?"}
-  D -- Yes --> E["Browser calls the AI provider directly"]
-  D -- No --> F{"Local preview with a key in .env?"}
+  B -- No --> F{"Key available for local preview?"}
   F -- Yes --> G["POST /api/guide<br/>serve-local.mjs calls the provider"]
-  F -- No --> H["Prompt to add an API key in settings"]
+  F -- No --> D{"API key in browser settings?"}
+  D -- Yes --> E["Browser calls the AI provider directly"]
+  D -- No --> H["Prompt to add an API key in settings"]
   E & G --> I["Save to localStorage and render<br/>midday edition on weekdays 09:00–13:30"]
 ```
 

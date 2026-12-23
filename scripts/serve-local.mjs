@@ -4,15 +4,21 @@ import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from '..
 import { MARKET_PROVIDERS, fetchMarketData, validMarketKey } from '../js/market-providers.mjs';
 import { loadLocalEnv } from './local-env.mjs';
 
-loadLocalEnv();
+const envFileKeys = loadLocalEnv([
+  ...Object.values(AI_PROVIDERS).map(config => config.keyEnv),
+  ...Object.values(MARKET_PROVIDERS).map(config => config.env),
+]);
 
 const root = new URL('../', import.meta.url);
-const port = Number(process.argv[2] ?? 5502);
+const port = Number(process.argv[2] ?? 5501);
 const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 const apiKeys = new Map(Object.entries(AI_PROVIDERS).flatMap(([id, config]) => {
   const key = process.env[config.keyEnv]?.trim();
   return key && key !== 'sk-proj-.....' ? [[id, key]] : [];
 }));
+const guideEnvProviders = [...apiKeys.keys()].filter(id => envFileKeys.has(AI_PROVIDERS[id].keyEnv));
+const marketEnvProviders = Object.entries(MARKET_PROVIDERS).flatMap(([id, { env }]) =>
+  envFileKeys.has(env) && validMarketKey(id, process.env[env]?.trim()) ? [id] : []);
 const guidePath = '/api/guide';
 const marketPath = '/api/market-data';
 const mimeTypes = {
@@ -84,7 +90,7 @@ async function generateGuide(request, response) {
   if (result.finishReason !== 'length' && (typeof result.text !== 'string' || !result.text.trim())) {
     return json(response, 502, { error: `${config.name} API 未回傳導讀內容` });
   }
-  json(response, 200, result);
+  json(response, 200, { ...result, fromEnvFile: envFileKeys.has(config.keyEnv) });
 }
 
 async function readMarketData(request, response) {
@@ -94,12 +100,15 @@ async function readMarketData(request, response) {
   if (!Object.hasOwn(MARKET_PROVIDERS, provider) || typeof apiKey !== 'string') {
     return json(response, 400, { error: '請選擇有效的市場資料服務' });
   }
-  const key = apiKey || process.env[MARKET_PROVIDERS[provider].env]?.trim();
+  const { env } = MARKET_PROVIDERS[provider];
+  const fromEnvFile = marketEnvProviders.includes(provider);
+  const envKey = process.env[env]?.trim();
+  const key = fromEnvFile ? envKey : apiKey || envKey;
   if (!validMarketKey(provider, key)) return json(response, 200, { error: 'key' });
   const controller = new AbortController();
   response.once('close', () => controller.abort());
   const result = await fetchMarketData(provider, key, controller.signal, watchCodes);
-  if (!response.destroyed) json(response, 200, result);
+  if (!response.destroyed) json(response, 200, { ...result, fromEnvFile });
 }
 
 const server = createServer(async (request, response) => {
@@ -109,12 +118,13 @@ const server = createServer(async (request, response) => {
   const path = request.url.split('?')[0];
   try {
     if (path === guidePath && request.method === 'GET') {
-      return json(response, 200, { available: apiKeys.has(DEFAULT_AI_PROVIDER), providers: [...apiKeys.keys()] });
+      return json(response, 200, { available: apiKeys.has(DEFAULT_AI_PROVIDER), providers: [...apiKeys.keys()], envFileProviders: guideEnvProviders });
     }
     if (path === guidePath && request.method === 'POST') return await generateGuide(request, response);
+    if (path === marketPath && request.method === 'GET') return json(response, 200, { envFileProviders: marketEnvProviders });
     if (path === marketPath && request.method === 'POST') return await readMarketData(request, response);
     const file = path === '/' ? '/index.html' : path;
-    // 靜態預覽僅提供已知網站資源，避免傳送 .env 或工作目錄中的其他檔案。
+    // 靜態預覽僅提供已知網站資源，避免傳送環境變數檔或工作目錄中的其他檔案。
     if (!siteFiles.test(file) || !['GET', 'HEAD'].includes(request.method)) return json(response, 404, { error: '找不到頁面' });
     const body = await readFile(new URL(file.slice(1), root));
     response.writeHead(200, {
@@ -128,4 +138,4 @@ const server = createServer(async (request, response) => {
       : path === marketPath ? '無法讀取市場資料' : '無法讀取本機檔案' });
   }
 });
-server.listen(port, '127.0.0.1', () => console.log(`TaiwanGlance 本機預覽 http://127.0.0.1:${port}/`));
+server.listen(port, '127.0.0.1', () => console.log(`TaiwanGlance 本機預覽 http://127.0.0.1:${port}/index.html`));

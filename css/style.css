@@ -144,23 +144,26 @@ main.guide-disabled {
 .card h2 { font-size: 15px; margin: 0 0 8px; }
 .card h3 { font-size: 13px; margin: 10px 0 5px; }
 .api-source-badge {
-  display: inline-grid;
-  place-items: center;
-  width: 1rem;
-  height: 1rem;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  color: var(--api-source);
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 20px;
+  padding-inline: 7px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
+  font-size: 12px;
   font-weight: 750;
   line-height: 1;
   vertical-align: middle;
 }
+.api-source-badge svg { width: 13px; height: 13px; flex: none; }
 .api-source-label { display: inline-flex; align-items: center; gap: 4px; }
-.api-source-chip { width: auto; padding-inline: 6px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
 @media (prefers-color-scheme: light) {
-  .api-source-chip { color: #805004; }
+  .api-source-badge { color: #805004; }
 }
+.api-source-env { font-family: ui-monospace, monospace; color: var(--api-source); background: color-mix(in srgb, var(--api-source) 12%, var(--card)); }
 .muted { color: var(--muted); font-size: 12px; }
 .up { color: var(--up); }
 .down { color: var(--down); }

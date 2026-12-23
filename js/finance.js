@@ -61,7 +61,7 @@ export function renderOverview({ finance: f, energy, weather }, els) {
     Number.isFinite(current.apparentTemperature) && `體感 ${fmt(current.apparentTemperature, 0)}°`,
     Number.isFinite(current.humidity) && `濕度 ${fmt(current.humidity, 0)}%`,
   ].filter(Boolean).join('・');
-  const weatherBadge = current.fromCwaApi ? apiSourceBadge('中央氣象署 CWA', '預報氣溫') : '';
+  const weatherBadge = current.fromCwaApi ? apiSourceBadge('中央氣象署 CWA', '預報氣溫', { fromEnvFile: current.fromEnvFile }) : '';
   els.marketRow.innerHTML = [
     stat(`加權指數 ${marketDateBadge(taiex?.date, cashDay)}`, fmt(taiex?.close, 0), changeHtml(taiex?.change, taiex?.close - taiex?.change, 0)),
     stat(`櫃買指數 ${marketDateBadge(tpex?.date, cashDay)}`, fmt(tpex?.close),
@@ -83,7 +83,7 @@ export function renderOverview({ finance: f, energy, weather }, els) {
   ].filter(Boolean).join('');
 }
 
-export function renderInternational({ finnhub, fred, updatedAt }, els) {
+export function renderInternational({ finnhub, fred, updatedAt, fromEnvFile = {} }, els) {
   const quotes = Object.entries(MARKET_PROVIDERS.finnhub.series).flatMap(([symbol, label]) => {
     const quote = finnhub?.[symbol];
     if (!quote) return [];
@@ -104,10 +104,13 @@ export function renderInternational({ finnhub, fred, updatedAt }, els) {
       <div class="muted">FRED ${symbol}・日頻 ${dataAgeBadge(quote.date)}</div></div>
       <div class="international-value"><b>${fmt(quote.price)}${isYield ? '%' : ''}</b>${change}</div></li>`];
   });
-  const sources = [quotes.length && 'Finnhub', rates.length && 'FRED'].filter(Boolean).join('・');
-  els.internationalCard.hidden = !sources;
+  const sources = [
+    quotes.length && `Finnhub ${apiSourceBadge('Finnhub', '報價', { fromEnvFile: fromEnvFile.finnhub })}`,
+    rates.length && `FRED ${apiSourceBadge('FRED', '資料', { fromEnvFile: fromEnvFile.fred })}`,
+  ].filter(Boolean);
+  els.internationalCard.hidden = !sources.length;
   els.internationalList.innerHTML = [...quotes, ...rates].join('');
-  els.internationalMeta.innerHTML = sources ? `${sources} ${apiSourceBadge(sources, '資料', true)}${updatedAt ? `・${updateLabel(updatedAt)}` : ''}` : '';
+  els.internationalMeta.innerHTML = [...sources, updatedAt && updateLabel(updatedAt)].filter(Boolean).join('・');
   els.internationalNote.textContent = [
     quotes.length && '美股報價可搭配關注清單的「外銷與 AI 引擎」觀察。',
     rates.length && '美債殖利率與廣義美元指數以 FRED 觀測日為準，公布日期可能較晚。',
@@ -242,7 +245,7 @@ export function renderFinance(f, els) {
   ].join('');
 }
 
-export function renderWatch(f, els, fugle) {
+export function renderWatch(f, els, { fugle, fromEnvFile = {} } = {}) {
   const watch = loadWatch();
   const cashDay = latestCashDay(f);
   const intra = f.intraday?.items || {};
@@ -289,7 +292,7 @@ export function renderWatch(f, els, fugle) {
     return `<div class="watch-row"><div>${name ? `<strong>${esc(name)}</strong> <span class="muted">${symbol} ${market}</span>` : symbol}
         ${reference?.role ? `<div class="muted">${esc(reference.role)}</div>` : ''}
         ${date ? `<div class="muted">${marketDateBadge(date, referenceDay, { previous: snapshot ? '較早快照' : '最近交易日' })}${time ? ` ${esc(time)}` : ''}</div>` : ''}</div>
-      <div class="price"><div><div>${fmt(price)} ${api ? apiSourceBadge(MARKET_PROVIDERS.fugle.name, '報價') : ''} ${snapshot ? '<small class="muted">快照</small>' : ''}</div>
+      <div class="price"><div><div>${fmt(price)} ${api ? apiSourceBadge(MARKET_PROVIDERS.fugle.name, '報價', { fromEnvFile: fromEnvFile.fugle }) : ''} ${snapshot ? '<small class="muted">快照</small>' : ''}</div>
         <div class="watch-change">${changeHtml(change, base)}</div></div>
         <button type="button" data-remove="${symbol}" aria-label="移除 ${symbol}">移除</button></div></div>`;
   };

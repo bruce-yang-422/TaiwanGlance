@@ -1,7 +1,7 @@
 import { renderCalendar } from './calendar.js';
 import { renderOverview, renderFinance, renderEnergy, renderInternational, renderWatch } from './finance.js';
 import { renderNews } from './news.js';
-import { renderWeather } from './weather.js';
+import { renderWeather, taipeiStamp } from './weather.js';
 import { GUIDE_CACHE_KEY, cancelGuide, isIntraday, renderGuide, renderGuideContext, renderSavedGuide } from './guide.js';
 import { AI_PROVIDERS } from './ai-providers.mjs';
 import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES, cwaTownUrl, loadCwaHourly, validCwaKey } from './cwa-weather.mjs';
@@ -75,15 +75,19 @@ let activeCwaKey = '';
 function updateMarketView(id) {
   const readings = marketReadings();
   if (id === 'fugle') {
-    if (cache) renderWatch(cache.finance, els, readings.fugle);
+    if (cache) renderWatch(cache.finance, els, readings);
   } else {
     renderInternational(readings, els);
   }
 }
 
+function weatherSnapshot(weatherPlace) {
+  return weatherPlace === DEFAULT_WEATHER_PLACE ? cache.weather : cache.weather.locations?.[weatherPlace];
+}
+
 function paintWeather({ weatherPlace }, entry) {
   const place = WEATHER_PLACES[weatherPlace];
-  const base = weatherPlace === DEFAULT_WEATHER_PLACE ? cache.weather : cache.weather.locations?.[weatherPlace];
+  const base = weatherSnapshot(weatherPlace);
   const weather = { fetchedAt: cache.weather.fetchedAt, earthquakes: cache.weather.earthquakes, ...base, placeName: `新北市${place.name}`, cwaTownUrl: cwaTownUrl(place) };
   if (entry?.hourly) weather.forecast = { ...weather.forecast, hourly: entry.hourly };
   $('weatherTitle').textContent = `氣象環境・${place.name}`;
@@ -105,6 +109,15 @@ function updateWeather(settings = loadSettings(), force = false) {
     activeCwaKey = cwaApiKey;
   }
   const previous = cwaForecasts.get(weatherPlace);
+  const hourly = weatherSnapshot(weatherPlace)?.forecast?.hourly;
+  const currentHour = taipeiStamp().slice(0, 13) + ':00';
+  if (localPreview && hourly?.fromEnvFile === true && hourly.time?.some((time, index) =>
+    time >= currentHour && Number.isFinite(hourly.temperature_2m?.[index]))) {
+    previous?.controller?.abort();
+    cwaForecasts.delete(weatherPlace);
+    paintWeather(settings, { status: `${WEATHER_PLACES[weatherPlace].name}逐時預報已使用本機環境檔的 CWA 金鑰。` });
+    return;
+  }
   const canFetch = navigator.onLine && cwaApiKey && !previous?.controller
     && (force || !previous || Date.now() - previous.checkedAt >= 60 * 60 * 1000);
   if (!canFetch) {
@@ -192,7 +205,7 @@ async function refresh(force = false) {
     }
     els.updatedAt.textContent = `資料抓取 ${new Date(finance.fetchedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`;
     renderFinance(finance, els);
-    renderWatch(finance, els, marketReadings().fugle);
+    renderWatch(finance, els, marketReadings());
     renderEnergy(energy, els);
     renderNews(news, els, finance);
     updateWeather(loadSettings(), force);
@@ -222,7 +235,7 @@ watchForm.elements.group.innerHTML = WATCH_GROUPS.map(group => `<option value="$
 const updateWatch = watch => {
   saveWatch(watch);
   if (cache) {
-    renderWatch(cache.finance, els, marketReadings().fugle);
+    renderWatch(cache.finance, els, marketReadings());
     renderNews(cache.news, els, cache.finance);
   }
 };

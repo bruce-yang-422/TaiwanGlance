@@ -5,7 +5,7 @@ const formSection = document.getElementById('marketSettings');
 const fields = document.getElementById('marketProviderSettings');
 const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
 const messages = {
-  key: local ? '請確認設定或本機 .env 中的權杖。' : '請在設定填入有效的權杖。',
+  key: local ? '請確認設定或本機環境變數檔中的權杖。' : '請在設定填入有效的權杖。',
   permission: '權杖或方案無法使用此資料。',
   limit: '已達服務的請求限制。',
   empty: '目前無可顯示的資料。',
@@ -64,6 +64,7 @@ export function readMarketSettings(settings) {
 
 export function marketReadings() {
   const readings = Object.fromEntries(rows.map(({ id, data }) => [id, data]));
+  readings.fromEnvFile = Object.fromEntries(rows.map(({ id, apiState }) => [id, apiState?.fromEnvFile === true]));
   readings.updatedAt = Math.max(0, ...rows.filter(row => row.id !== 'fugle' && row.data).map(row => row.apiState?.checkedAt ?? 0));
   return readings;
 }
@@ -76,6 +77,7 @@ function clearReading(row) {
 }
 
 export function refreshMarketData(settings, onChange, force = false) {
+  let envProviders;
   for (const row of rows) {
     const { id, provider } = row;
     const config = settings.marketProviders?.[id];
@@ -105,19 +107,35 @@ export function refreshMarketData(settings, onChange, force = false) {
     previous?.controller?.abort();
     if (previous?.key !== config.apiKey && clearReading(row)) onChange(id);
     const controller = new AbortController();
-    const state = { key: config.apiKey, watchKey, controller, checkedAt: row.data ? previous?.checkedAt : undefined };
+    const state = { key: config.apiKey, watchKey, controller, checkedAt: row.data ? previous?.checkedAt : undefined,
+      fromEnvFile: row.data && previous?.fromEnvFile };
     row.apiState = state;
     row.status.textContent = '讀取中…';
-    const useLocalServer = local && (provider.localOnly || !config.apiKey);
-    const request = useLocalServer ? fetch('api/market-data', {
+    const { signal } = controller;
+    const apiKey = config.apiKey;
+    const readDirect = () => fetchMarketData(id, apiKey, signal, watchCodes);
+    const readLocal = (manualKey = '') => fetch('api/market-data', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error',
-      body: JSON.stringify({ provider: id, apiKey: config.apiKey, watchCodes }),
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
-    }).then(response => response.ok ? response.json() : { error: 'unavailable' })
-      : fetchMarketData(id, config.apiKey, controller.signal, watchCodes);
-    request.catch(() => ({ error: 'unavailable' })).then(({ data, error, missing }) => {
+      body: JSON.stringify({ provider: id, apiKey: manualKey, watchCodes }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+    }).then(response => response.ok ? response.json() : { error: 'unavailable' });
+    let request;
+    if (!local) {
+      request = readDirect();
+    } else if (provider.localOnly || !apiKey) {
+      request = readLocal(apiKey);
+    } else {
+      envProviders ??= fetch('api/market-data', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+        .then(async response => response.ok ? (await response.json()).envFileProviders ?? [] : [])
+        .catch(() => []);
+      request = envProviders.then(providers => {
+        if (signal.aborted) return {};
+        return providers.includes(id) ? readLocal() : readDirect();
+      });
+    }
+    request.catch(() => ({ error: 'unavailable' })).then(({ data, error, missing, fromEnvFile }) => {
       if (controller.signal.aborted) return;
-      row.apiState = { key: state.key, watchKey: state.watchKey, checkedAt: Date.now() };
+      row.apiState = { key: state.key, watchKey: state.watchKey, checkedAt: Date.now(), fromEnvFile: data && fromEnvFile === true };
       const hadData = Boolean(row.data);
       row.data = data ?? null;
       row.source.hidden = !data;

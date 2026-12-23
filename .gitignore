@@ -9,6 +9,7 @@ build/
 .env
 .env.*
 !.env.example
+/TaiwanGlance.env
 *.pem
 *.key
 taiwanglance-settings*.json

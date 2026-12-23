@@ -1,6 +1,6 @@
 // TaiwanGlance 資料預抓腳本（Node 18+，零依賴）
 // 用途：前端直抓多數官方端點會被 CORS 擋，改由本腳本（本機或 GitHub Actions）
-// 本機輸出 data/local/*.json。使用 Node 22+ 時可從 .env 讀取中央氣象署授權碼。
+// 本機輸出 data/local/*.json。使用 Node 22+ 時可從環境變數檔讀取中央氣象署授權碼。
 // 執行：node scripts/fetch-data.mjs
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { loadCwaWeather } from './cwa-weather.mjs';
@@ -11,7 +11,7 @@ import { num, parseStockCloseReport, parseBreadthReport, parseMarginReport, pars
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (TaiwanGlance data fetcher)' };
 const forPages = process.argv.includes('--pages');
-if (!forPages) loadLocalEnv();
+const cwaFromEnvFile = !forPages && loadLocalEnv(['CWA_API_KEY']).has('CWA_API_KEY');
 const repository = process.env.GITHUB_REPOSITORY;
 const publishedPages = process.env.TAIWANGLANCE_PAGES_URL;
 const now = new Date();
@@ -445,6 +445,9 @@ async function weather() {
       get(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}&hourly=us_aqi,pm2_5,pm10&timezone=Asia%2FTaipei`)
         .then(aqi => ({ aqi }), error => ({ error })),
     ]);
+    if (cwaFromEnvFile && forecast.forecast.hourly?.source === 'cwa-opendata') {
+      forecast.forecast.hourly.fromEnvFile = true;
+    }
     if (air.error) forecast.errors.push(`aqi: ${air.error.message}`);
     return { ...forecast, aqi: air.aqi };
   }

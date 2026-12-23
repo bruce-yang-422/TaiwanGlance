@@ -174,7 +174,7 @@
     <h2>設定</h2>
     <label class="guide-setting"><input name="guideEnabled" type="checkbox" role="switch" aria-controls="guideProviderSettings">啟用 AI 導讀</label>
     <fieldset id="guideProviderSettings" aria-label="AI 服務設定" hidden disabled>
-      <p class="muted">選擇 AI 服務後會帶入適合每日導讀的省費模型。各服務的金鑰分開儲存在此瀏覽器，本機預覽也可讀取 .env。</p>
+      <p class="muted">選擇 AI 服務後會帶入適合每日導讀的省費模型。各服務的金鑰分開儲存在此瀏覽器。本機預覽優先使用環境檔的金鑰。</p>
       <label>AI 服務<select name="provider"></select></label>
       <label>API 端點<input name="endpoint" type="url" spellcheck="false" autocomplete="off"></label>
       <label>API key<input name="apiKey" type="password" autocomplete="off"></label>
@@ -187,12 +187,12 @@
       <legend>氣象</legend>
       <label>預設地區<select name="weatherPlace"></select></label>
       <label>中央氣象署（CWA）開放資料 API<input name="cwaApiKey" type="password" placeholder="CWA-…" autocomplete="off" spellcheck="false" aria-describedby="cwaHelp cwaStatus"></label>
-      <p class="muted" id="cwaHelp">填入授權碼後，泰山與蘆洲會優先使用氣象署逐時預報 API。<a href="https://opendata.cwa.gov.tw/" target="_blank" rel="noopener">申請授權碼</a></p>
+      <p class="muted" id="cwaHelp">填入授權碼可讀取泰山與蘆洲的氣象署逐時預報。本機預覽優先採用由環境檔金鑰取得且仍有效的預報。<a href="https://opendata.cwa.gov.tw/" target="_blank" rel="noopener">申請授權碼</a></p>
       <p class="muted" id="cwaStatus" role="status"></p>
     </fieldset>
     <details class="settings-section" id="marketSettings">
       <summary>市場資料 API</summary>
-      <p class="muted">各服務可分別啟用。本機預覽的權杖欄位留白時會讀取 .env。</p>
+      <p class="muted">各服務可分別啟用。本機預覽優先使用環境檔中的權杖。</p>
       <p class="muted">富果提供關注清單的盤中成交快照。開啟頁面、每小時或按「讀取最新」查詢，每次最多 60 檔。</p>
       <div id="marketProviderSettings"></div>
       <p class="muted">FRED 透過本機預覽取得資料。使用 FRED 模組即同意 <a href="https://fred.stlouisfed.org/legal/terms/" target="_blank" rel="noopener">FRED API 使用條款</a>。</p>

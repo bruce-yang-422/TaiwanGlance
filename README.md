@@ -63,13 +63,13 @@ flowchart LR
   F -- "本機執行" --> L["data/local/*.json"]
   F -- "--pages（GitHub Actions）" --> D["dist/data/*.json"]
 
-  L --> SL["scripts/serve-local.mjs<br/>127.0.0.1:5502"]
+  L --> SL["scripts/serve-local.mjs<br/>127.0.0.1:5501"]
   D --> GP["GitHub Pages"]
   SL --> B["瀏覽器（index.html + js/）"]
   GP --> B
 
   B -. "選用：使用者自填金鑰" .-> X["AI 服務／CWA API／Fugle／Finnhub"]
-  SL -. "/api/guide、/api/market-data<br/>使用 .env 金鑰" .-> X
+  SL -. "/api/guide、/api/market-data<br/>使用本機環境變數" .-> X
 ```
 
 前端在 `localhost`／`127.0.0.1` 時優先讀 `data/local/*.json`，找不到才退回 `data/*.json`（倉庫內附的初始快照）；其他網域則直接讀 `data/*.json`。開啟頁面時若資料距上次讀取超過 30 分鐘才重新讀取，之後每小時更新一次，不做高頻輪詢。
@@ -79,7 +79,7 @@ flowchart LR
 | 項目 | 本機（`node scripts/fetch-data.mjs`） | Pages（`--pages`） |
 | --- | --- | --- |
 | 輸出位置 | `data/local/` | `dist/data/` |
-| 讀取 `.env` | 是 | 否 |
+| 讀取 `TaiwanGlance.env` 和 `.env` | 是 | 否 |
 | 美元／台幣 | ExchangeRate-API（含日圓、人民幣） | 中央銀行收盤匯率 |
 | 上市三大法人（BFI82U） | 有 | 略過 |
 | 盤中快照（MIS → Yahoo 備援） | 有 | 略過 |
@@ -117,7 +117,7 @@ TaiwanGlance/
 │   ├── market-reports.mjs      # 證交所／期交所報表解析
 │   ├── cwa-weather.mjs         # 氣象署公開預報頁解析
 │   ├── serve-local.mjs         # 本機預覽伺服器與 API 代理
-│   └── local-env.mjs           # 讀取 .env
+│   └── local-env.mjs           # 讀取本機環境變數檔
 ├── data/                       # 初始資料快照；本機輸出在 data/local/
 ├── .github/workflows/update-data.yml  # 每小時抓資料並部署 Pages
 ├── .env.example                # 環境變數範例
@@ -130,7 +130,7 @@ TaiwanGlance/
 
 ### 環境需求
 
-- Node.js 22 以上（本機讀取 `.env` 與 GitHub Actions 皆使用 Node 22）。
+- Node.js 22 以上（本機環境變數檔與 GitHub Actions 皆使用 Node 22）。
 - 不需要 `npm install`，專案沒有任何套件依賴。
 
 ### 本機預覽
@@ -142,20 +142,22 @@ cp .env.example .env
 # 2. 抓取資料，輸出到 data/local/
 node scripts/fetch-data.mjs
 
-# 3. 啟動本機預覽伺服器（預設連接埠 5502）
+# 3. 啟動本機預覽伺服器（預設連接埠 5501）
 node scripts/serve-local.mjs
 ```
 
-開啟 <http://127.0.0.1:5502/>。要換連接埠可把連接埠號碼放在第一個參數，例如 `node scripts/serve-local.mjs 8080`。
+開啟 <http://127.0.0.1:5501/index.html>。若 VS Code Live Server 已在 5501 上執行，請先停止它。要換連接埠可把連接埠號碼放在第一個參數，例如 `node scripts/serve-local.mjs 8080`。
 
 > [!NOTE]
-> 直接用瀏覽器開 `index.html` 會因為 `fetch` 限制讀不到 `data/`，請透過 HTTP 伺服器開啟。`serve-local.mjs` 只綁定 `127.0.0.1`、只提供已知的網站檔案，不會送出 `.env` 或其他工作目錄檔案。
+> 請透過 `serve-local.mjs` 預覽。它只綁定 `127.0.0.1`，並且只提供允許清單中的網站檔案。
 
 ## 設定
 
-### 環境變數（`.env`）
+### 環境變數（`TaiwanGlance.env` 和 `.env`）
 
-`.env` 只給本機使用：`fetch-data.mjs` 讀取 `CWA_API_KEY`，`serve-local.mjs` 讀取其餘金鑰並代為呼叫 API，金鑰不會傳到瀏覽器。
+本機會讀取專案根目錄的 `TaiwanGlance.env` 和 `.env`，兩個檔案皆可省略。同名變數依序以程序環境、`TaiwanGlance.env`、`.env` 為優先。`fetch-data.mjs` 使用 `CWA_API_KEY`，`serve-local.mjs` 使用其餘金鑰代為呼叫 API。修改檔案後請重新啟動預覽伺服器。
+
+採用授權 API 資料時，旁邊會顯示金鑰圖示。使用本機環境檔的金鑰時，會再顯示 `.env` 圖示。本機的官方 AI 服務與市場資料優先使用環境檔金鑰，氣象則優先採用 `node scripts/fetch-data.mjs` 透過環境檔金鑰取得且仍有效的逐時預報。
 
 | 變數 | 用途 |
 | --- | --- |
@@ -174,7 +176,7 @@ node scripts/serve-local.mjs
 
 - **AI 導讀**：啟用開關、AI 服務、API key、模型；Claude 可填 Workspace ID。
 - **氣象**：預設地區、CWA 授權碼（填入後瀏覽器會直接呼叫氣象署逐時預報 API）。
-- **市場資料 API**：分別啟用 Fugle、Finnhub、FRED 並填入權杖。本機預覽時欄位留白會改用 `.env`；FRED 只能透過本機預覽取得。
+- **市場資料 API**：分別啟用 Fugle、Finnhub、FRED 並填入權杖。本機預覽優先使用環境檔中的權杖。FRED 透過本機預覽取得。
 - **偏好設定備份**：匯出／匯入 `taiwanglance-settings.json`。勾選「包含 API 金鑰」時，金鑰會以明文存在檔案中。
 
 ### AI 導讀
@@ -192,11 +194,11 @@ node scripts/serve-local.mjs
 flowchart TD
   A["啟用 AI 導讀"] --> B{"10 分鐘內已嘗試過？"}
   B -- 是 --> C["沿用快取的導讀"]
-  B -- 否 --> D{"設定中有 API key？"}
-  D -- 有 --> E["瀏覽器直接呼叫 AI 服務"]
-  D -- 沒有 --> F{"本機預覽且 .env 有該服務金鑰？"}
+  B -- 否 --> F{"本機有可採用的服務金鑰？"}
   F -- 是 --> G["POST /api/guide<br/>由 serve-local.mjs 代為呼叫"]
-  F -- 否 --> H["提示到設定填入 API key"]
+  F -- 否 --> D{"瀏覽器設定中有 API key？"}
+  D -- 有 --> E["瀏覽器直接呼叫 AI 服務"]
+  D -- 沒有 --> H["提示到設定填入 API key"]
   E & G --> I["存入 localStorage 並顯示<br/>平日 09:00–13:30 為午間重點"]
 ```
 
