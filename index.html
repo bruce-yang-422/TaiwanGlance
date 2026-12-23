@@ -99,13 +99,19 @@
   </div>
 
   <section id="watchlist" class="card">
-    <div class="card-head"><h2>關注清單</h2><span class="muted" id="watchMeta"></span></div>
-    <div id="watchGroups" class="watch-groups"></div>
-    <form id="watchAdd" class="watch-add">
+    <div class="card-head">
+      <h2>關注清單</h2>
+      <div class="panel-meta">
+        <span class="muted" id="watchMeta"></span>
+        <button id="watchEdit" type="button" aria-controls="watchAdd watchGroups" aria-expanded="false" aria-label="新增／編輯關注清單" title="新增／編輯關注清單"></button>
+      </div>
+    </div>
+    <form id="watchAdd" class="watch-add" hidden>
       <input name="code" aria-label="股票代號" placeholder="股票代號，如 2609" maxlength="6" pattern="[0-9A-Za-z]{1,6}" required>
       <select name="group" aria-label="關注清單分組"></select>
       <button type="submit">加入</button>
     </form>
+    <div id="watchGroups" class="watch-groups"></div>
   </section>
 
   <section class="card compact-panel" id="energy">

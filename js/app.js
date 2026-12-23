@@ -247,7 +247,16 @@ refreshButton.onclick = () => refresh(true);
 
 // 關注清單增刪（存 localStorage）
 const watchForm = $('watchAdd');
+const watchEdit = $('watchEdit');
 watchForm.elements.group.innerHTML = WATCH_GROUPS.map(group => `<option value="${group.id}">${esc(group.title)}</option>`).join('');
+watchEdit.onclick = () => {
+  const editing = watchForm.hidden;
+  watchForm.hidden = !editing;
+  watchEdit.setAttribute('aria-expanded', String(editing));
+  const label = editing ? '完成編輯' : '新增／編輯關注清單';
+  watchEdit.setAttribute('aria-label', label);
+  watchEdit.title = label;
+};
 const updateWatch = watch => {
   saveWatch(watch);
   if (cache) {
@@ -255,15 +264,22 @@ const updateWatch = watch => {
     renderNews(cache.news, els, cache.finance);
   }
 };
-document.addEventListener('click', e => {
-  const code = e.target.dataset?.remove;
-  if (!code) return;
+els.watchGroups.addEventListener('click', e => {
+  const button = e.target.closest('button[data-remove]');
+  if (!button || watchForm.hidden) return;
+  const index = document.activeElement === button ? [...els.watchGroups.querySelectorAll('[data-remove]')].indexOf(button) : -1;
+  const { remove: code } = button.dataset;
   const watch = Object.fromEntries(Object.entries(loadWatch())
     .map(([id, codes]) => [id, codes.filter(symbol => symbol !== code)]));
   updateWatch(watch);
+  if (index >= 0) {
+    const remaining = els.watchGroups.querySelectorAll('[data-remove]');
+    (remaining[Math.min(index, remaining.length - 1)] ?? watchForm.elements.code).focus();
+  }
 });
 watchForm.onsubmit = e => {
   e.preventDefault();
+  if (watchForm.hidden) return;
   const { code: codeField, group: groupField } = e.currentTarget.elements;
   const code = codeField.value.trim().toUpperCase(), group = groupField.value;
   if (!/^[0-9A-Z]{1,6}$/.test(code)) return;

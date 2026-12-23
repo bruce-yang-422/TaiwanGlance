@@ -1,11 +1,12 @@
 const scope = new URL(self.registration.scope);
 const prefix = `taiwanglance-shell:${scope.pathname}:`;
-const release = 'v33'; // GitHub Pages 以部署的頁面檔案雜湊取代此版本。
+const release = 'v35'; // GitHub Pages 以部署的頁面檔案雜湊取代此版本。
 const cacheName = prefix + release;
 const legacyCache = /^taiwanglance-v\d+$/;
 const shell = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'icons/app.svg', 'icons/api-key.svg', 'icons/env-file.svg', 'icons/trend-up.svg', 'icons/trend-down.svg', 'icons/disclosure.svg',
+  'icons/edit.svg', 'icons/check.svg',
   'icons/weather-sunny.svg', 'icons/weather-partly.svg', 'icons/weather-cloudy.svg', 'icons/weather-showers.svg',
   'icons/weather-rainy.svg', 'icons/weather-thunder.svg', 'icons/weather-foggy.svg', 'icons/weather-snowy.svg',
   'icons/app-192.png', 'icons/app-512.png', 'icons/app-maskable-512.png', 'icons/apple-touch-icon.png',
