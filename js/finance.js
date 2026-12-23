@@ -352,7 +352,7 @@ function priceSummary(points) {
   };
 }
 
-export function renderEnergy(e, els) {
+export function renderEnergy(e, els, localPreview) {
   const crude = energyWindow(e.crude);
   const lastCrudeDate = energyDate(crude.at(-1)?.date);
   els.energyMeta.textContent = updateLabel(e.fetchedAt);
@@ -385,7 +385,8 @@ export function renderEnergy(e, els) {
   const latestCommodity = commoditySeries.map(item => marketDay(item.date)).sort().at(-1);
   els.commodities.innerHTML = `<h3>原物料期貨 ${dataAgeBadge(latestCommodity, '最新 ')}</h3>` + (commodityCards.length
     ? `<div class="grid commodity-grid">${commodityCards.join('')}</div><p class="muted energy-credit">期貨日線 ・ 百分比為期間漲跌幅</p>`
-    : '<p class="muted energy-credit">目前無原物料期貨日線資料。</p>');
+    : `<p class="muted energy-credit">${localPreview ? '暫時無法取得期貨日線。' : '公開站未提供期貨日線圖表。'}
+       <a href="https://finance.yahoo.com/markets/commodities/">查看 Yahoo Finance 期貨行情</a></p>`);
 
   const fuel = [...(e.cpc || [])].sort((a, b) => a.name.localeCompare(b.name, 'zh-TW', { numeric: true }));
   const fuelDates = [...new Set(fuel.map(row => row.effective).filter(Boolean))];

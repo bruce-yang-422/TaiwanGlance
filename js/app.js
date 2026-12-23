@@ -245,7 +245,7 @@ async function refresh(force = false) {
     els.updatedAt.textContent = `資料抓取 ${new Date(finance.fetchedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`;
     renderFinance(finance, els);
     paintWatch(finance);
-    renderEnergy(energy, els);
+    renderEnergy(energy, els, localPreview);
     renderNews(news, els, finance);
     updateWeather(loadSettings(), force);
     refreshRainObservations();
