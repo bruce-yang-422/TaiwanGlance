@@ -92,6 +92,52 @@ function renderEarthquakes(summary, els) {
   els.quakeLine.innerHTML = `近 7 日台灣周邊規模 3.5 以上地震 ${fmt(summary.count, 0)} 筆${eventLink ? `，最近 ${eventLink} ・${formatTaipei(latest.time)}` : ''}。`;
 }
 
+const validProbability = value => Number.isFinite(value) && value >= 0 && value <= 100;
+
+function renderRainForecast(forecast, now) {
+  const instant = taipeiTime(now);
+  const day = now.slice(0, 10);
+  const hourly = forecast?.hourly;
+  const periods = (hourly?.rain_periods ?? []).filter(({ start, end, probability }) =>
+    validProbability(probability) && Date.parse(end) > instant && Date.parse(start) < instant + 12 * HOUR)
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start)).slice(0, 4);
+  const heading = '<h3>降雨機率</h3>';
+  const meter = probability => `<strong>${fmt(probability)}%</strong><span class="rain-track" aria-hidden="true" style="--rain-probability:${probability}%"></span>`;
+  if (periods.length) {
+    return `${heading}<ul class="rain-periods">${periods.map(({ start, end, probability }) => {
+      const active = Date.parse(start) <= instant;
+      const tomorrow = formatTaipei(start).slice(0, 10) !== day.replaceAll('-', '/') && !active ? '明日 ' : '';
+      const title = `${formatTaipei(start)}–${formatTaipei(end)}`;
+      return `<li class="rain-period${active ? ' current' : ''}"${active ? ' aria-current="time"' : ''}>
+        <time datetime="${esc(start)}" title="${esc(title)}">${tomorrow}${formatTaipei(start).slice(11, 13)}–${formatTaipei(end).slice(11, 13)} 時</time>${meter(probability)}</li>`;
+    }).join('')}</ul>`;
+  }
+  const index = hourly?.time?.indexOf(now.slice(0, 13) + ':00') ?? -1;
+  const hourProbability = hourly?.rain_probability?.[index];
+  const fromHourly = validProbability(hourProbability);
+  const probability = fromHourly ? hourProbability : forecast?.outlook?.[day]?.rainProbability;
+  return heading + (validProbability(probability)
+    ? `<div class="rain-period current"><span>${fromHourly ? '逐 3 小時預報' : '今日白天預報'}</span>${meter(probability)}</div>`
+    : '<p class="muted">暫無降雨機率預報</p>');
+}
+
+export function renderObservedRain(observation, townshipReading, element) {
+  const heading = '<h3>實測雨量</h3>';
+  const validRain = value => value === 'trace' || (Number.isFinite(value) && value >= 0);
+  const periods = [['近 1 小時', observation?.hourly], ['近 3 小時', observation?.threeHours], ['近 24 小時', observation?.day]]
+    .filter(([, value]) => validRain(value));
+  const useStation = periods.length > 0 && Number.isFinite(Date.parse(observation?.time));
+  const useTownship = validRain(townshipReading?.hourlyRain) && Number.isFinite(taipeiTime(townshipReading?.time));
+  const time = useStation ? observation.time : useTownship ? `${townshipReading.time}+08:00` : '';
+  const source = useStation ? `${esc(observation.station)}站` : '鄉鎮觀測';
+  const amounts = useStation ? periods : [['近 1 小時', townshipReading?.hourlyRain]];
+  const age = Date.now() - Date.parse(time);
+  element.innerHTML = heading + (time
+    ? `<dl class="observed-rain">${amounts.map(([label, value]) => `<div><dt>${label}</dt><dd>${value === 'trace' ? '雨跡' : `${fmt(value, 1)} mm`}</dd></div>`).join('')}</dl>
+       <p class="muted">${source}・<time datetime="${esc(time)}">${formatTaipei(time).slice(5)}</time>${age > 2 * HOUR ? '・較早觀測' : ''}</p>`
+    : '<p class="muted">暫無實測資料</p>');
+}
+
 export function renderWeather(w, els) {
   const f = w.forecast;
   const now = taipeiStamp();
@@ -100,7 +146,7 @@ export function renderWeather(w, els) {
   renderAirQuality(w, currentHour, els);
   renderEarthquakes(w.earthquakes, els);
 
-  const { icon, description, temperature, apparentTemperature, humidity, hourlyRain, hasReading, fromCwaApi, fromEnvFile, time } = currentWeather(w, now);
+  const { icon, description, temperature, apparentTemperature, humidity, hasReading, fromCwaApi, fromEnvFile, time } = currentWeather(w, now);
   const daily = f?.daily;
   const dayIndex = daily?.time?.indexOf(dateToday) ?? -1;
   const sun = f?.current?.time?.startsWith(dateToday)
@@ -110,7 +156,6 @@ export function renderWeather(w, els) {
     const details = [
       `體感 <b style="color:${temperatureColor(apparentTemperature)}">${degrees(apparentTemperature)}</b>`,
       Number.isFinite(humidity) && `濕度 ${fmt(humidity, 0)}%`,
-      Number.isFinite(hourlyRain) && hourlyRain > 0 && `時雨量 ${fmt(hourlyRain, 1)} mm`,
     ].filter(Boolean).join('・');
     els.weatherNow.innerHTML = `<div class="weather-place"><strong>${esc(w.placeName ?? '新北市泰山區')}</strong>
       <time datetime="${esc(time)}+08:00">${hasReading ? '' : '預報 '}${formatLocal(time)}</time>
@@ -146,14 +191,12 @@ export function renderWeather(w, els) {
   const today = f?.outlook?.[dateToday];
   const forecastIndex = hourly?.time?.indexOf(currentHour) ?? -1;
   const hourlySummary = hourly?.weather_summary?.[forecastIndex];
-  const hourlyRainProbability = hourly?.rain_probability?.[forecastIndex];
-  const rain = Number.isFinite(hourlyRainProbability) ? `逐 3 小時降雨機率 ${fmt(hourlyRainProbability)}%`
-    : Number.isFinite(today?.rainProbability) ? `白天降雨機率 ${fmt(today.rainProbability)}%` : '';
   const uv = Number.isFinite(today?.uvIndex) ? `紫外線指數 ${fmt(today.uvIndex)}${today.uvLevel ? `（${today.uvLevel}）` : ''}` : '';
-  const details = [rain, uv].filter(Boolean).join('・');
   const outlook = hourlySummary ? `<details class="weather-outlook"><summary>逐時預報詳情</summary><p>${esc(hourlySummary)}</p></details>`
     : dailyDescription !== '—' ? `<p class="weather-outlook">${esc(dailyDescription + trend)}。</p>` : '';
-  els.weatherOutlook.innerHTML = (details ? `<p class="weather-outlook">${esc(details)}</p>` : '') + outlook;
+  els.weatherOutlook.innerHTML = (uv ? `<p class="weather-outlook">${esc(uv)}</p>` : '') + outlook;
+  els.weatherRain.innerHTML = renderRainForecast(f, now);
+  renderObservedRain(w.rainObservation, f?.current, els.weatherObservedRain);
   els.hourlyChart.innerHTML = renderTemperatureChart(slots);
 
   if (!daily?.time?.some(date => date >= dateToday)) {
@@ -171,11 +214,13 @@ export function renderWeather(w, els) {
     const hasRange = Number.isFinite(lows[i]) && Number.isFinite(highs[i]);
     const left = (lows[i] - weekMin) / span * 100;
     const width = (highs[i] - lows[i]) / span * 100;
+    const probability = f.outlook?.[date]?.rainProbability;
     return `<div class="day-card ${date === dateToday ? 'today' : ''}">
       <time class="date" datetime="${esc(date)}">${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}</time>
       ${weatherSymbol(ic)}<div class="desc">${esc(ds)}</div>
       <div class="temps"><span style="color:${temperatureColor(highs[i])}">${degrees(highs[i])}</span><span class="muted">/</span><span style="color:${temperatureColor(lows[i])}">${degrees(lows[i])}</span></div>
       ${hasRange ? `<div class="rangebar"><span style="left:${left}%;width:${width}%;background:linear-gradient(90deg,${temperatureColor(lows[i])},${temperatureColor(highs[i])})"></span></div>` : ''}
+      ${validProbability(probability) ? `<span class="day-rain" title="白天降雨機率">雨 ${fmt(probability)}%</span>` : ''}
     </div>`;
   }).join('');
 }

@@ -1,7 +1,7 @@
 import { renderCalendar } from './calendar.js';
 import { renderOverview, renderFinance, renderEnergy, renderInternational, renderWatch } from './finance.js';
 import { renderNews } from './news.js';
-import { renderWeather, taipeiStamp } from './weather.js';
+import { renderObservedRain, renderWeather, taipeiStamp } from './weather.js';
 import { GUIDE_CACHE_KEY, cancelGuide, isIntraday, renderGuide, renderGuideComparison, renderGuideContext, renderSavedGuide } from './guide.js';
 import { AI_PROVIDERS } from './ai-providers.mjs';
 import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES, cwaTownUrl, loadCwaHourly, validCwaKey } from './cwa-weather.mjs';
@@ -16,7 +16,7 @@ const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight
   'guideComparison','guideComparisonMeta','guideGroups','guideGroupSummary','marketRow','institutionsMeta','institutions',
   'marketOverviewNote','internationalCard','internationalMeta','internationalList','internationalNote','fredNotice','thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyHighlight','energyAi','energyAiMeta','energyAiBody',
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','newsMore','newsMoreCount','newsMoreList','weatherMeta','weatherNow','weatherOutlook',
-  'hourlyChart','weekCards','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
+  'hourlyChart','weatherRain','weatherObservedRain','weekCards','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
 const optionalSources = $('sources').querySelectorAll('[data-source]');
 const wideDashboard = matchMedia('(min-width: 1500px) and (min-aspect-ratio: 3/2)');
 const futuresCard = $('futuresCard');
@@ -102,6 +102,28 @@ function weatherSnapshot(weatherPlace) {
   return weatherPlace === DEFAULT_WEATHER_PLACE ? cache.weather : cache.weather.locations?.[weatherPlace];
 }
 
+function paintObservedRain(weatherPlace) {
+  const observation = cache.rainObservations?.[weatherPlace];
+  renderObservedRain(observation, weatherSnapshot(weatherPlace)?.forecast?.current, els.weatherObservedRain);
+  $('rainSource').hidden = !observation;
+}
+
+async function refreshRainObservations() {
+  if (!localPreview || !navigator.onLine) return;
+  const snapshot = cache;
+  try {
+    const response = await fetch('api/weather-rain', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: '{}', signal: AbortSignal.timeout(6000),
+    });
+    if (!response.ok) return;
+    const observations = await response.json();
+    if (snapshot !== cache) return;
+    snapshot.rainObservations = observations;
+    paintObservedRain(loadSettings().weatherPlace);
+  } catch { /* 保留已顯示的測站或鄉鎮觀測。 */ }
+}
+
 function paintWeather({ weatherPlace }, entry) {
   const place = WEATHER_PLACES[weatherPlace];
   const base = weatherSnapshot(weatherPlace);
@@ -114,6 +136,7 @@ function paintWeather({ weatherPlace }, entry) {
   for (const button of weatherPlaces.children) button.setAttribute('aria-pressed', button.value === weatherPlace);
   renderOverview({ ...cache, weather }, els);
   renderWeather(weather, els);
+  paintObservedRain(weatherPlace);
   updateSources({ ...cache, weather });
 }
 
@@ -210,7 +233,7 @@ async function refresh(force = false) {
     const [finance, news, energy, weather] = results.map(result => result.data);
     usingSnapshots = results.some(result => result.fromSnapshot);
     readFailed = false;
-    cache = { finance, news, energy, weather };
+    cache = { finance, news, energy, weather, rainObservations: cache?.rainObservations };
     showConnectionStatus();
     if (/^[\w.-]+\/[\w.-]+$/.test(finance.refreshRepository ?? '')) {
       dataWorkflow.href = `https://github.com/${finance.refreshRepository}/actions/workflows/update-data.yml`;
@@ -225,6 +248,7 @@ async function refresh(force = false) {
     renderEnergy(energy, els);
     renderNews(news, els, finance);
     updateWeather(loadSettings(), force);
+    refreshRainObservations();
     if (guideEnabled) renderGuideContext(cache, els);
     updateGuideIfRequested();
     lastRead = Date.now();

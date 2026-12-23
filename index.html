@@ -141,6 +141,8 @@
     <div class="weather-columns">
       <div>
         <div id="weatherNow" class="weather-now"></div>
+        <div id="weatherRain"></div>
+        <div id="weatherObservedRain"></div>
         <div id="weatherOutlook"></div>
       </div>
       <div>
@@ -299,6 +301,7 @@
       <ul>
         <li data-source="cwa" hidden><a id="cwaSource" href="https://www.cwa.gov.tw/V8/C/W/Town/Town.html?TID=6501600">中央氣象署泰山區預報</a></li>
         <li data-source="cwa-api" hidden><a href="https://opendata.cwa.gov.tw/dataset/all/F-D0047-069">氣象署逐時開放資料</a></li>
+        <li id="rainSource" hidden><a href="https://opendata.cwa.gov.tw/dataset/observation/O-A0002-001">氣象署測站雨量</a></li>
         <li data-source="open-meteo-weather" hidden><a href="https://open-meteo.com/en/docs">Open-Meteo 天氣</a></li>
         <li><a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo／CAMS</a>（<a href="https://open-meteo.com/en/license">CC BY 4.0</a>）</li>
         <li><a href="https://earthquake.usgs.gov/earthquakes/map/">美國地質調查局（USGS）</a></li>

@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const prefix = `taiwanglance-shell:${scope.pathname}:`;
-const release = 'v35'; // GitHub Pages 以部署的頁面檔案雜湊取代此版本。
+const release = 'v36'; // GitHub Pages 以部署的頁面檔案雜湊取代此版本。
 const cacheName = prefix + release;
 const legacyCache = /^taiwanglance-v\d+$/;
 const shell = [
