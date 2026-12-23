@@ -1,4 +1,4 @@
-// 3:4 模擬撕日曆：農曆只跟系統拿數字，干支/月份/日期自己對照成中文
+// 農曆只跟系統拿數字，干支、月份與日期對照為中文。
 // （部分手機 Intl 中文曆法名稱不全，會回傳拼音代碼，故不用 Intl 名稱）
 import { taipeiNow } from './util.js';
 
@@ -36,14 +36,17 @@ export function renderCalendar(el) {
   const term = SOLAR_TERMS.find(([tm, td]) => tm === m + 1 && td === d)?.[2];
   const firstDow = new Date(y, m, 1).getDay();
   const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const isoDate = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   let mini = '日一二三四五六'.split('').map(w => `<span>${w}</span>`).join('');
   mini += '<span></span>'.repeat(firstDow);
-  for (let i = 1; i <= daysInMonth; i++) mini += `<span class="${i === d ? 'today' : ''}">${i}</span>`;
+  for (let i = 1; i <= daysInMonth; i++) mini += `<span${i === d ? ' class="today" aria-current="date"' : ''}>${i}</span>`;
   el.innerHTML = `
-    <div class="cal-top">${y} 年 ${m + 1} 月 <small>民國 ${y - 1911} 年</small></div>
-    <div class="cal-day">${d}</div>
-    <div class="cal-weekday">${WEEKDAYS[now.getDay()]}</div>
-    <div class="cal-lunar">${lunarText(now)}</div>
-    ${term ? `<div class="muted">今日${term}</div>` : ''}
+    <div class="cal-top"><span>${y} 年 ${m + 1} 月</span><small>民國 ${y - 1911} 年</small></div>
+    <div class="cal-today">
+      <time class="cal-day" datetime="${isoDate}">${d}</time>
+      <div class="cal-weekday">${WEEKDAYS[now.getDay()]}</div>
+      <div class="cal-lunar">${lunarText(now)}</div>
+      ${term ? `<div class="muted">今日${term}</div>` : ''}
+    </div>
     <div class="cal-mini">${mini}</div>`;
 }

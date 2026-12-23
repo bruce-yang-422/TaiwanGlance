@@ -3,9 +3,9 @@ import { renderTemperatureChart, temperatureColor } from './weather-chart.js';
 
 // WMO weather_code -> 圖示與中文
 const WMO = c =>
-  c == null ? ['', '—'] : c === 0 ? ['☀️', '晴'] : c <= 2 ? ['🌤️', '晴時多雲'] : c === 3 ? ['☁️', '陰'] :
-  c <= 48 ? ['🌫️', '霧'] : c <= 57 ? ['🌦️', '毛毛雨'] : c <= 67 ? ['🌧️', '雨'] :
-  c <= 77 ? ['🌨️', '雪'] : c <= 82 ? ['🌦️', '短暫雨'] : c <= 86 ? ['🌨️', '雪'] : ['⛈️', '雷雨'];
+  c == null ? ['', '—'] : c === 0 ? ['sunny', '晴'] : c <= 2 ? ['partly', '晴時多雲'] : c === 3 ? ['cloudy', '陰'] :
+  c <= 48 ? ['foggy', '霧'] : c <= 57 ? ['showers', '毛毛雨'] : c <= 67 ? ['rainy', '雨'] :
+  c <= 77 ? ['snowy', '雪'] : c <= 82 ? ['showers', '短暫雨'] : c <= 86 ? ['snowy', '雪'] : ['thunder', '雷雨'];
 const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 export const taipeiStamp = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).replace(' ', 'T');
 const taipeiTime = value => Date.parse(`${value}+08:00`);
@@ -14,23 +14,16 @@ const degrees = n => Number.isFinite(n) ? fmt(n, 0) + '°' : '—';
 const formatLocal = time => esc(time?.replaceAll('-', '/').replace('T', ' ').slice(0, 16) ?? '');
 const formatTaipei = value => Number.isFinite(new Date(value).getTime()) && value != null
   ? new Date(value).toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 16).replaceAll('-', '/') : '';
-const WEATHER_SYMBOLS = {
-  '☀️': 'sunny', '☁️': 'cloudy', '🌤️': 'partly', '🌦️': 'showers', '🌧️': 'rainy',
-  '⛈️': 'thunder', '🌫️': 'foggy', '🌨️': 'snowy',
-};
-
-function weatherSymbol(icon) {
-  return `<span aria-hidden="true" class="weather-symbol ${WEATHER_SYMBOLS[icon] ?? 'unknown'}">
-    <span class="weather-symbol-sun"></span><span class="weather-symbol-cloud"></span><span class="weather-symbol-precipitation"></span>
-  </span>`;
+export function weatherSymbol(icon) {
+  return icon ? `<img class="weather-symbol" src="icons/weather-${esc(icon)}.svg" alt="">` : '';
 }
 
 function conditions(series, index) {
   const description = series?.weather_description?.[index];
   if (!description) return WMO(series?.weather_code?.[index]);
-  const icon = /雷/.test(description) ? '⛈️' : /雪/.test(description) ? '🌨️'
-    : /雨/.test(description) ? '🌦️' : /霧/.test(description) ? '🌫️'
-    : /晴.*雲|雲.*晴/.test(description) ? '🌤️' : /晴/.test(description) ? '☀️' : '☁️';
+  const icon = /雷/.test(description) ? 'thunder' : /雪/.test(description) ? 'snowy'
+    : /雨/.test(description) ? 'showers' : /霧/.test(description) ? 'foggy'
+    : /晴.*雲|雲.*晴/.test(description) ? 'partly' : /晴/.test(description) ? 'sunny' : 'cloudy';
   return [icon, description];
 }
 
@@ -144,7 +137,7 @@ export function renderWeather(w, els) {
   const hasApiForecast = hourly?.source === 'cwa-opendata' && slots.some(slot => Number.isFinite(slot.temperature));
   const update = formatTaipei((hasApiForecast ? hourly.fetchedAt : null) ?? w.fetchedAt).slice(5);
   els.weatherMeta.innerHTML = [
-    hasApiForecast && `<span class="api-source-label">${apiSourceBadge('中央氣象署 CWA', '逐時預報', { fromEnvFile })}逐時 CWA API</span>`,
+    hasApiForecast && apiSourceBadge('中央氣象署 CWA', '逐時預報', { fromEnvFile }),
     update && `更新 ${update}`,
   ].filter(Boolean).join('・');
   const dailyDescription = dayIndex >= 0 ? conditions(daily, dayIndex)[1] : '—';
@@ -157,10 +150,11 @@ export function renderWeather(w, els) {
   const rain = Number.isFinite(hourlyRainProbability) ? `逐 3 小時降雨機率 ${fmt(hourlyRainProbability)}%`
     : Number.isFinite(today?.rainProbability) ? `白天降雨機率 ${fmt(today.rainProbability)}%` : '';
   const uv = Number.isFinite(today?.uvIndex) ? `紫外線指數 ${fmt(today.uvIndex)}${today.uvLevel ? `（${today.uvLevel}）` : ''}` : '';
-  const outlook = hourlySummary || (dailyDescription !== '—' ? `${dailyDescription}${trend}。` : '');
   const details = [rain, uv].filter(Boolean).join('・');
-  els.hourlyChart.innerHTML = (outlook ? `<p class="weather-outlook">${esc(outlook)}</p>` : '') +
-    (details ? `<p class="weather-outlook weather-probability">${esc(details)}</p>` : '') + renderTemperatureChart(slots);
+  const outlook = hourlySummary ? `<details class="weather-outlook"><summary>逐時預報詳情</summary><p>${esc(hourlySummary)}</p></details>`
+    : dailyDescription !== '—' ? `<p class="weather-outlook">${esc(dailyDescription + trend)}。</p>` : '';
+  els.weatherOutlook.innerHTML = (details ? `<p class="weather-outlook">${esc(details)}</p>` : '') + outlook;
+  els.hourlyChart.innerHTML = renderTemperatureChart(slots);
 
   if (!daily?.time?.some(date => date >= dateToday)) {
     els.weekCards.innerHTML = '<p class="weather-empty">一週預報暫時無法取得</p>';
@@ -178,7 +172,7 @@ export function renderWeather(w, els) {
     const left = (lows[i] - weekMin) / span * 100;
     const width = (highs[i] - lows[i]) / span * 100;
     return `<div class="day-card ${date === dateToday ? 'today' : ''}">
-      <div class="date">${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）</div>
+      <time class="date" datetime="${esc(date)}">${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}</time>
       ${weatherSymbol(ic)}<div class="desc">${esc(ds)}</div>
       <div class="temps"><span style="color:${temperatureColor(highs[i])}">${degrees(highs[i])}</span><span class="muted">/</span><span style="color:${temperatureColor(lows[i])}">${degrees(lows[i])}</span></div>
       ${hasRange ? `<div class="rangebar"><span style="left:${left}%;width:${width}%;background:linear-gradient(90deg,${temperatureColor(lows[i])},${temperatureColor(highs[i])})"></span></div>` : ''}

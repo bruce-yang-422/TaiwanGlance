@@ -1,6 +1,6 @@
 // AI 導讀需由使用者在設定中啟用。
 // 手動金鑰從瀏覽器設定讀取，環境變數檔的金鑰則由 Node 預覽伺服器使用。
-import { apiSourceBadge, cls, esc, fmt, signed, taipeiNow } from './util.js';
+import { apiSourceBadge, cls, esc, fmt, marketDirectionIcon, signed, taipeiNow } from './util.js';
 import { dataAgeBadge, latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
 import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from './ai-providers.mjs';
@@ -12,6 +12,10 @@ export const isIntraday = (n = taipeiNow()) => {
 };
 export const GUIDE_CACHE_KEY = 'tg-guide-cache-v1';
 const guideCooldown = 10 * 60 * 1000;
+const sectionDateLabels = {
+  市場溫度: ['漲跌家數 '], 法人與融資: ['上市法人 ', '上櫃法人 '], 期貨氣氛: ['夜盤 '],
+  能源原物料: ['原油 '], 新聞與生活: ['新聞 '],
+};
 let guideCache = {};
 let pendingGuide;
 
@@ -82,6 +86,33 @@ function styleHighlights(root) {
   }
 }
 
+function updateComparisonVisibility(els) {
+  els.guideComparison.hidden = !els.guideGroups.childElementCount && !els.guideGroupSummary.childElementCount;
+}
+
+export function renderGuideComparison(groups, els) {
+  const dated = groups.filter(({ date, average }) => date && Number.isFinite(average));
+  const date = dated.map(group => group.date).sort().at(-1);
+  const latest = dated.filter(group => group.date === date);
+  const useSnapshots = !latest.some(group => !group.useSnapshots);
+  const comparable = latest.filter(group => group.useSnapshots === useSnapshots);
+  const values = comparable.map(group => group.average);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const scale = Math.max(Math.abs(min), Math.abs(max)) || 1;
+  els.guideComparisonMeta.innerHTML = date ? `組${useSnapshots ? '快照' : '收盤'}平均漲跌幅 ${dataAgeBadge(date)}` : '';
+  els.guideGroups.innerHTML = date ? groups.map(({ id, title }) => {
+    const value = comparable.find(group => group.id === id)?.average;
+    const direction = cls(value);
+    const rank = max > min && (value === max ? '最強' : value === min ? '最弱' : '');
+    const bar = value ? `<span class="${direction}" style="--bar-width:${Math.abs(value) / scale * 50}%"></span>` : '';
+    return `<li class="guide-group-row"><span class="guide-group-name">${esc(title)}${rank ? ` <small class="${value === max ? 'up' : 'down'}">${rank}</small>` : ''}</span>
+      <span class="guide-group-track" aria-hidden="true">${bar}</span>
+      <strong class="${direction}">${value == null ? '<span title="缺少可比較的同日資料">—</span>' : `${signed(value, 2)}%`}</strong></li>`;
+  }).join('') : '';
+  updateComparisonVisibility(els);
+}
+
 export function renderGuideContext(data, els) {
   const intraday = isIntraday();
   els.guideTitle.textContent = intraday ? '午間重點' : '每日導讀';
@@ -98,7 +129,7 @@ export function renderGuideContext(data, els) {
   const earlierNight = Boolean(nightTradingDay && cashDay && nightTradingDay < cashDay);
   const prior = night?.last - night?.change;
   els.guideNight.innerHTML = Number.isFinite(night?.last) ? `<p class="guide-night"><strong>已公布夜盤</strong> ${marketDateBadge(nightTradingDay, cashDay, { prefix: '歸屬日 ' })} 台指期 ${fmt(night.last)}
-    ${Number.isFinite(night.change) ? `<b class="${cls(night.change)}">${night.change > 0 ? '▲ ' : night.change < 0 ? '▼ ' : ''}${signed(night.change)}${prior > 0 ? `（${signed(night.change / prior * 100)}%）` : ''}</b>` : ''}
+    ${Number.isFinite(night.change) ? `<b class="${cls(night.change)}">${marketDirectionIcon(night.change)}${signed(night.change)}${prior > 0 ? `（${signed(night.change / prior * 100)}%）` : ''}</b>` : ''}
     ${nightTradingDay ? '<span class="muted">・該交易日日盤前的夜盤</span>' : '<span class="muted">・歸屬日未提供</span>'}</p>` : '';
   const fuel = data.energy?.cpc?.find(item => item.name === '95無鉛汽油');
   els.guideReminder.innerHTML = Number.isFinite(fuel?.price) ? `<p class="guide-alert"><strong>提醒</strong> 中油 95 無鉛汽油每公升 ${fmt(fuel.price)} 元${fuel.effective ? `（${esc(fuel.effective)} 生效）` : ''}。</p>` : '';
@@ -217,8 +248,17 @@ async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, sig
     const { text, finishReason } = local ? payload : guideResult(provider, payload);
     if (finishReason === 'length') throw new Error('導讀未完整產生');
     if (typeof text !== 'string' || !text.trim()) throw new Error('API 未回傳導讀內容');
+    const crudeDate = marketDay(data.energy?.crude?.at(-1)?.date);
     const result = { text, generatedAt: Date.now(), dataDate: marketDay(dataDate), intraday,
-      crudeDate: marketDay(data.energy?.crude?.at(-1)?.date), fromEnvFile: local && payload.fromEnvFile === true };
+      crudeDate, fromEnvFile: local && payload.fromEnvFile === true,
+      sectionDates: {
+        市場溫度: [marketDay(f.stockBreadth?.date ?? f.stocks?.date)],
+        法人與融資: [marketDay(f.institutional?.date), marketDay(f.otcInstitutional?.date)],
+        期貨氣氛: [nightTradingDay],
+        能源原物料: [crudeDate],
+        新聞與生活: [marketDay(data.news?.fetchedAt)],
+      },
+    };
     saveGuideCache({ attemptedAt, result });
     displayGuide(els, result);
   } catch (e) {
@@ -234,37 +274,53 @@ async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, sig
   }
 }
 
-function displayGuide(els, { text, generatedAt, dataDate, intraday, crudeDate, fromEnvFile }, cached = false) {
+function displayGuide(els, { text, generatedAt, dataDate, intraday, crudeDate, fromEnvFile, sectionDates }, cached = false) {
   const timestamp = new Date(generatedAt).toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(5, 16).replace('-', '/');
   const date = dataDate ? `・文中收盤基準 ${dataDate.replaceAll('-', '/')}` : '';
   const meta = `AI 導讀・${cached ? '沿用' : '產生'} ${timestamp}${date}・${intraday ? '盤中版' : '收盤版'}`;
   const badge = apiSourceBadge('AI 服務', '導讀', { fromEnvFile: fromEnvFile === true });
   els.guideMeta.innerHTML = `${esc(meta)} ${badge}`;
   els.guideBody.dataset.generatedAt = String(generatedAt);
-  // 只允許 mark/span/h3/p/br，其餘標籤跳脫。
+  // 先跳脫內容，再還原白名單標籤與模型常用的重點標記。
   const formatted = esc(text.trim().replace(/^```(?:html|markdown)?\s*\r?\n|\r?\n```$/gi, ''))
-    .replace(/&lt;(mark|span)\s+class=(&quot;|&#39;)(up|down)\2&gt;([\s\S]*?)&lt;\/\1&gt;/gi, '<mark class="$3">$4</mark>')
+    .replace(/&lt;(mark|span)\s+class\s*=\s*(&quot;|&#39;)\s*(?:(?:mark\s+)?(up|down)|mark)\s*\2\s*&gt;([\s\S]*?)&lt;\/\1\s*&gt;/gi,
+      (_, tag, quote, direction, content) => direction ? `<mark class="${direction.toLowerCase()}">${content}</mark>` : `<mark>${content}</mark>`)
     .replace(/&lt;(\/?)(mark|h3|p|br)&gt;/gi, '<$1$2>')
     .replace(/^#{2,6}[ \t]+(.+)$/gm, '<h3>$1</h3>')
-    .replace(/^#[ \t]+(.+)$/m, '<div class="guide-headline">$1</div>')
     .replace(/\*\*([^*\n]+)\*\*/g, '<mark>$1</mark>');
+  const headline = /^#[ \t]+(.+)$/m;
+  els.guideHeadline.innerHTML = formatted.match(headline)?.[1] ?? '';
   const paragraphs = value => value.trim().split(/\n{2,}/).filter(Boolean)
-    .map(p => /^<(?:p>|div class="guide-headline">)/.test(p) ? p : `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
-  const sections = formatted.split('<h3>');
+    .map(p => p.startsWith('<p>') ? p : `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+  const sections = formatted.replace(headline, '').split('<h3>');
   const intro = paragraphs(sections.shift());
-  const sectionHtml = sections.map(section => {
+  const comparison = [];
+  const sectionHtml = sections.flatMap(section => {
     const headingEnd = section.indexOf('</h3>');
-    if (headingEnd === -1) return `<section>${paragraphs(section)}</section>`;
-    return `<section><h3>${section.slice(0, headingEnd)}</h3>${paragraphs(section.slice(headingEnd + 5))}</section>`;
+    if (headingEnd === -1) return [`<section>${paragraphs(section)}</section>`];
+    const heading = section.slice(0, headingEnd).trim();
+    const body = paragraphs(section.slice(headingEnd + 5));
+    if (/五組(?:對照|比較)/.test(heading)) {
+      comparison.push(body);
+      return [];
+    }
+    const labels = Object.hasOwn(sectionDateLabels, heading) ? sectionDateLabels[heading] : [];
+    const dates = sectionDates?.[heading] ?? (heading === '能源原物料' ? [crudeDate] : []);
+    const datesHtml = labels.map((label, index) => dataAgeBadge(dates[index], label)).filter(Boolean).join(' ');
+    return [`<section><h3>${heading}${datesHtml ? ` ${datesHtml}` : ''}</h3>${body}</section>`];
   }).join('');
+  els.guideGroupSummary.innerHTML = comparison.join('');
+  updateComparisonVisibility(els);
   els.guideBody.innerHTML = intro + (sectionHtml ? `<div class="guide-sections">${sectionHtml}</div>` : '')
-    + '<p class="muted">只解釋數字代表什麼，不構成投資建議，也不預測漲跌。</p>';
+    + '<p class="guide-footnote muted">只解釋數字代表什麼，不構成投資建議，也不預測漲跌。</p>';
+  styleHighlights(els.guideHeadline);
+  styleHighlights(els.guideGroupSummary);
   styleHighlights(els.guideBody);
   const energy = [...els.guideBody.querySelectorAll('.guide-sections section > h3')]
     .find(heading => /能源|原物料/.test(heading.textContent))?.parentElement;
   els.energyAi.hidden = !energy;
   if (energy) {
-    els.energyAi.innerHTML = `<h3>能源 AI 導讀</h3><p class="muted">產生 ${timestamp} ${dataAgeBadge(crudeDate, '原油至 ')} ${badge}</p>`;
-    for (const content of [...energy.children].slice(1)) els.energyAi.append(content.cloneNode(true));
+    els.energyAiMeta.innerHTML = `產生 ${timestamp} ${dataAgeBadge(crudeDate, '原油至 ')} ${badge}`;
+    els.energyAiBody.replaceChildren(...[...energy.children].slice(1).map(content => content.cloneNode(true)));
   }
 }

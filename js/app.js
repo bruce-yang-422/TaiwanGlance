@@ -2,7 +2,7 @@ import { renderCalendar } from './calendar.js';
 import { renderOverview, renderFinance, renderEnergy, renderInternational, renderWatch } from './finance.js';
 import { renderNews } from './news.js';
 import { renderWeather, taipeiStamp } from './weather.js';
-import { GUIDE_CACHE_KEY, cancelGuide, isIntraday, renderGuide, renderGuideContext, renderSavedGuide } from './guide.js';
+import { GUIDE_CACHE_KEY, cancelGuide, isIntraday, renderGuide, renderGuideComparison, renderGuideContext, renderSavedGuide } from './guide.js';
 import { AI_PROVIDERS } from './ai-providers.mjs';
 import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES, cwaTownUrl, loadCwaHourly, validCwaKey } from './cwa-weather.mjs';
 import { SETTINGS_KEY, exportPreferences, importPreferences, loadSettings, saveSettings } from './preferences.mjs';
@@ -12,11 +12,24 @@ import { esc, taipeiNow } from './util.js';
 import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
 const $ = id => document.getElementById(id);
-const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight','guideReminder','guideBody','marketRow','institutionsMeta','institutions',
-  'marketOverviewNote','internationalCard','internationalMeta','internationalList','internationalNote','fredNotice','thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyGuide','energyAi',
-  'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow',
+const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight','guideReminder','guideBody','guideHeadline',
+  'guideComparison','guideComparisonMeta','guideGroups','guideGroupSummary','marketRow','institutionsMeta','institutions',
+  'marketOverviewNote','internationalCard','internationalMeta','internationalList','internationalNote','fredNotice','thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyHighlight','energyAi','energyAiMeta','energyAiBody',
+  'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','newsMore','newsMoreCount','newsMoreList','weatherMeta','weatherNow','weatherOutlook',
   'hourlyChart','weekCards','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
 const optionalSources = $('sources').querySelectorAll('[data-source]');
+const wideDashboard = matchMedia('(min-width: 1500px) and (min-aspect-ratio: 3/2)');
+const futuresCard = $('futuresCard');
+const marketColumn = $('marketColumn');
+
+function arrangeMarketCards() {
+  (wideDashboard.matches ? marketColumn : $('finance')).append(futuresCard);
+  (wideDashboard.matches ? marketColumn : $('newsColumn')).append(els.internationalCard);
+}
+
+wideDashboard.addEventListener('change', arrangeMarketCards);
+arrangeMarketCards();
+
 const weatherPlaces = $('weatherPlaces');
 weatherPlaces.replaceChildren(...Object.entries(WEATHER_PLACES).map(([id, place]) => {
   const button = document.createElement('button');
@@ -72,10 +85,14 @@ let returningFromWorkflow = false;
 dataWorkflow.onclick = () => { returningFromWorkflow = true; };
 const cwaForecasts = new Map();
 let activeCwaKey = '';
+function paintWatch(finance, readings = marketReadings()) {
+  renderGuideComparison(renderWatch(finance, els, readings), els);
+}
+
 function updateMarketView(id) {
   const readings = marketReadings();
   if (id === 'fugle') {
-    if (cache) renderWatch(cache.finance, els, readings);
+    if (cache) paintWatch(cache.finance, readings);
   } else {
     renderInternational(readings, els);
   }
@@ -163,7 +180,6 @@ function syncGuideSettings(enabled, requestGuide = true) {
   guideEnabled = enabled;
   guideRequested = enabled && requestGuide;
   guideCard.hidden = !enabled;
-  guideCard.closest('main').classList.toggle('guide-disabled', !enabled);
   if (!enabled) {
     els.energyAi.hidden = true;
     cancelGuide();
@@ -205,7 +221,7 @@ async function refresh(force = false) {
     }
     els.updatedAt.textContent = `資料抓取 ${new Date(finance.fetchedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`;
     renderFinance(finance, els);
-    renderWatch(finance, els, marketReadings());
+    paintWatch(finance);
     renderEnergy(energy, els);
     renderNews(news, els, finance);
     updateWeather(loadSettings(), force);
@@ -235,7 +251,7 @@ watchForm.elements.group.innerHTML = WATCH_GROUPS.map(group => `<option value="$
 const updateWatch = watch => {
   saveWatch(watch);
   if (cache) {
-    renderWatch(cache.finance, els, marketReadings());
+    paintWatch(cache.finance);
     renderNews(cache.news, els, cache.finance);
   }
 };

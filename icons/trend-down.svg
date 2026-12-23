@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="currentColor">
+  <style>
+    svg { color: #2db782; }
+    @media (prefers-color-scheme: light) { svg { color: #157349; } }
+  </style>
+  <path d="M0 1h12L6 11Z"/>
+</svg>

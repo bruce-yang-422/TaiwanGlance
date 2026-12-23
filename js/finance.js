@@ -1,5 +1,5 @@
-import { apiSourceBadge, fmt, signed, cls, esc, lineChart, sparkline } from './util.js';
-import { currentWeather } from './weather.js';
+import { apiSourceBadge, fmt, signed, cls, esc, lineChart, sparkline, marketDirectionIcon } from './util.js';
+import { currentWeather, weatherSymbol } from './weather.js';
 import { dataAgeBadge, latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
 import { MARKET_PROVIDERS } from './market-providers.mjs';
@@ -10,13 +10,12 @@ watchSymbols.set('0056', { name: '元大高股息', role: '防禦與存股資金
 
 const stat = (label, value, sub = '', subCls = '') =>
   `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div><div class="sub ${subCls}">${sub}</div></div>`;
-const direction = change => change > 0 ? '<span aria-hidden="true">▲</span> ' : change < 0 ? '<span aria-hidden="true">▼</span> ' : '';
 const percentChange = (change, digits = 1) => Number.isFinite(change)
-  ? `<span class="market-trend ${cls(change)}">${direction(change)}${signed(change, digits)}%</span>` : '—';
+  ? `<span class="market-trend ${cls(change)}">${marketDirectionIcon(change)}${signed(change, digits)}%</span>` : '—';
 const changeHtml = (change, base, digits = 2) => {
   if (change == null) return '';
   const p = base ? ` (${signed(change / base * 100)}%)` : '';
-  return `<span class="market-trend ${cls(change)}">${direction(change)}${signed(change, digits)}${p}</span>`;
+  return `<span class="market-trend ${cls(change)}">${marketDirectionIcon(change)}${signed(change, digits)}${p}</span>`;
 };
 const dateLabel = date => /^\d{4}-?\d{2}-?\d{2}$/.test(date ?? '') ? energyDate(date) : '';
 const formatUpdate = date => {
@@ -70,7 +69,7 @@ export function renderOverview({ finance: f, energy, weather }, els) {
       [changeHtml(futures?.change, futures?.last - futures?.change, 0), f.futures?.night && '該交易日日盤前的夜盤'].filter(Boolean).join('・')),
     stat(`美元／台幣 ${marketDateBadge(f.fx?.updated, '', { previous: '上次公布' })}`, fmt(f.fx?.usdTwd, 3), crosses || (fxTime ? `匯率資料 ${fxTime}` : '')),
     stat(`原油 WTI ${marketDateBadge(latestWti?.date, '', { previous: '上次公布' })}`, latestWti ? `$${fmt(latestWti.wti)}` : '—', oilSub, cls(crudeChange)),
-    stat(`${current.icon} ${esc(weather.placeName ?? '新北市泰山區')} ${esc(current.description === '—' ? '' : current.description)} ${marketDateBadge(current.time, '', { previous: '較早資料' })}`,
+    stat(`${weatherSymbol(current.icon)} ${esc(weather.placeName ?? '新北市泰山區')} ${esc(current.description === '—' ? '' : current.description)} ${marketDateBadge(current.time, '', { previous: '較早資料' })}`,
       Number.isFinite(current.temperature) ? `<span class="market-current-temp">${fmt(current.temperature, 0)}°C</span> ${weatherBadge}` : '—', weatherSub),
   ].join('');
   const intradayNote = intra?.price ? [
@@ -89,7 +88,7 @@ export function renderInternational({ finnhub, fred, updatedAt, fromEnvFile = {}
     if (!quote) return [];
     const time = formatUpdate(quote.date);
     const percent = Number.isFinite(quote.percent) ? `（${signed(quote.percent)}%）` : '';
-    const change = Number.isFinite(quote.change) ? `<span class="${cls(quote.change)}">${direction(quote.change)}${signed(quote.change)}${percent}</span>` : '';
+    const change = Number.isFinite(quote.change) ? `<span class="${cls(quote.change)}">${marketDirectionIcon(quote.change)}${signed(quote.change)}${percent}</span>` : '';
     return [`<li><div><strong>${label}</strong> <small class="muted">${symbol}</small>
       <div class="muted">美股報價 <time datetime="${esc(quote.date)}">${esc(time)}（台北）</time></div></div>
       <div class="international-value"><b>$${fmt(quote.price)}</b>${change}</div></li>`];
@@ -99,7 +98,7 @@ export function renderInternational({ finnhub, fred, updatedAt, fromEnvFile = {}
     if (!quote) return [];
     const isYield = symbol === 'DGS10';
     const suffix = isYield ? ' 個百分點' : Number.isFinite(quote.percent) ? `（${signed(quote.percent)}%）` : '';
-    const change = Number.isFinite(quote.change) ? `<span class="${cls(quote.change)}">${direction(quote.change)}${signed(quote.change)}${suffix}</span>` : '';
+    const change = Number.isFinite(quote.change) ? `<span class="${cls(quote.change)}">${marketDirectionIcon(quote.change)}${signed(quote.change)}${suffix}</span>` : '';
     return [`<li><div><strong>${label}</strong>
       <div class="muted">FRED ${symbol}・日頻 ${dataAgeBadge(quote.date)}</div></div>
       <div class="international-value"><b>${fmt(quote.price)}${isYield ? '%' : ''}</b>${change}</div></li>`];
@@ -212,7 +211,7 @@ export function renderFinance(f, els) {
     els.institutions.insertAdjacentHTML('beforeend', `<p class="muted institution-dates">${note}<a href="https://www.twse.com.tw/zh/trading/foreign/bfi82u.html">查詢證交所上市原表</a></p>`);
   }
   if (marginBalance != null) {
-    const changeText = marginChange != null ? `<b class="${cls(marginChange)}">${direction(marginChange)}${signed(marginChange, marginAmount ? 1 : 0)} ${marginUnit}</b>` : '';
+    const changeText = marginChange != null ? `<b class="${cls(marginChange)}">${marketDirectionIcon(marginChange)}${signed(marginChange, marginAmount ? 1 : 0)} ${marginUnit}</b>` : '';
     els.institutions.insertAdjacentHTML('beforeend', `<p class="institution-margin">
       上市${marginAmount ? '融資餘額' : '融資張數'} <strong>${fmt(marginBalance, 0)} ${marginUnit}</strong>
       ${changeText}<span class="muted">${margin.shortLots != null ? `・融券 ${fmt(margin.shortLots, 0)} 張` : ''}${margin.date ? `・${dateLabel(margin.date)}` : ''}</span>
@@ -296,7 +295,7 @@ export function renderWatch(f, els, { fugle, fromEnvFile = {} } = {}) {
         <div class="watch-change">${changeHtml(change, base)}</div></div>
         <button type="button" data-remove="${symbol}" aria-label="移除 ${symbol}">移除</button></div></div>`;
   };
-  const group = ({ id, title, indicator, focus }, index) => {
+  const groups = WATCH_GROUPS.map(({ id, ...group }) => {
     const quotes = watch[id].map(code => quotesByCode.get(code));
     const date = quotes.map(quote => quote.date).sort().at(-1) || '';
     const sameDay = quotes.filter(quote => date && quote.date === date && Number.isFinite(quote.price));
@@ -304,19 +303,22 @@ export function renderWatch(f, els, { fugle, fromEnvFile = {} } = {}) {
     const changes = sameDay.filter(quote => quote.snapshot === useSnapshots)
       .map(quote => returnPercent({ close: quote.price, change: quote.change })).filter(Number.isFinite);
     const average = changes.length ? changes.reduce((sum, change) => sum + change, 0) / changes.length : null;
+    return { id, ...group, date, useSnapshots, average, quotes, sampleSize: changes.length };
+  });
+  const groupHtml = groups.map(({ id, title, indicator, focus, date, useSnapshots, average, quotes, sampleSize }) => {
     const dateBadge = marketDateBadge(date, referenceDay, { short: true, previous: useSnapshots ? '較早快照' : '最近交易日' });
     return `
     <section class="watch-group" aria-labelledby="watch-${id}" data-watch-group="${id}">
-      <div class="watch-heading"><h3 id="watch-${id}">${index + 1}. ${esc(title)}</h3>
-        ${average == null ? '' : `<span class="watch-average muted">${dateBadge} ${useSnapshots ? '快照平均' : '收盤平均'} ${percentChange(average, 2)}${changes.length < quotes.length ? `・${changes.length}/${quotes.length} 檔` : ''}</span>`}
+      <div class="watch-heading"><h3 id="watch-${id}">${esc(title)}</h3>
+        ${average == null ? '' : `<span class="watch-average muted">${dateBadge} ${useSnapshots ? '快照平均' : '收盤平均'} ${percentChange(average, 2)}${sampleSize < quotes.length ? `・${sampleSize}/${quotes.length} 檔` : ''}</span>`}
       </div>
       <p class="watch-notes muted">觀察 ${esc(indicator)}。${esc(focus)}</p>
       ${quotes.map(quote => row(quote, referenceDay)).join('') || '<p class="muted">尚無項目</p>'}
     </section>`;
-  };
-  const groups = WATCH_GROUPS.map(group);
-  els.watchGroups.innerHTML = [groups.slice(0, 3), groups.slice(3)]
+  });
+  els.watchGroups.innerHTML = [groupHtml.slice(0, 3), groupHtml.slice(3)]
     .map(column => `<div class="watch-column">${column.join('')}</div>`).join('');
+  return groups;
 }
 
 const COMMODITIES = {
@@ -362,7 +364,7 @@ export function renderEnergy(e, els) {
     (crude.length ? `<ul class="oil-legend">${series.map(({ label, color, latest, change, high, low }) => `
        <li><i aria-hidden="true" style="background:${color}"></i><strong>${label}</strong>
          <b>${fmt(latest)}</b>${percentChange(change)}<span class="muted">高 ${fmt(high)}・低 ${fmt(low)}</span></li>`).join('')}</ul>
-      ${lineChart(series, { highlightRange: true })}
+      ${lineChart(series, { width: 600, height: 135, highlightRange: true })}
       <p class="muted energy-credit">${energyDate(crude[0].date)} 至 ${lastCrudeDate} ・ 圓點標示期間高低點</p>`
       : '<p class="muted">國際原油資料暫時無法取得</p>');
 
@@ -378,8 +380,7 @@ export function renderEnergy(e, els) {
       <div class="commodity-heading"><strong>${name}</strong>${percentChange(change)}</div>
       <div class="commodity-price"><b>${fmt(latest)}</b> <span class="muted">${unit}</span></div>
       ${sparkline(points, color, name)}
-      <div class="commodity-range muted"><span>${points[0].x}</span><span>${points.at(-1).x}</span></div>
-      <div class="commodity-extrema muted">高 ${fmt(high)}・低 ${fmt(low)}</div></div>`;
+      <div class="commodity-range muted"><span>${points[0].x}–${points.at(-1).x}</span><span>高 ${fmt(high)}・低 ${fmt(low)}</span></div></div>`;
   });
   const latestCommodity = commoditySeries.map(item => marketDay(item.date)).sort().at(-1);
   els.commodities.innerHTML = `<h3>原物料期貨 ${dataAgeBadge(latestCommodity, '最新 ')}</h3>` + (commodityCards.length
@@ -392,29 +393,17 @@ export function renderEnergy(e, els) {
   const published = /^(\d{3})\.(\d{1,2})\.(\d{1,2})/.exec(power?.publishTime ?? '');
   const powerDay = published ? `${Number(published[1]) + 1911}-${published[2].padStart(2, '0')}-${published[3].padStart(2, '0')}` : '';
   els.energyLife.innerHTML = `
-    <section class="energy-fuel"><h3 class="sr-only">中油牌價</h3>
+    <section class="energy-fuel">
+      <h3>中油牌價 <span class="muted">元／公升</span> ${fuelDates.length === 1 ? marketDateBadge(fuelDates[0], '', { short: true, prefix: '生效 ', previous: '', pill: true }) : ''}</h3>
       ${fuel.length ? `<div class="grid fuel-grid">${fuel.map(row => stat(esc(row.name.replace('無鉛汽油', '')), fmt(row.price),
-        fuelDates.length <= 1 ? '元／公升' : `元／公升・${esc(row.effective)} 生效`)).join('')}</div>
-        ${fuelDates.length === 1 ? `<p class="muted energy-credit">${marketDateBadge(fuelDates[0], '', { short: true, prefix: '牌價生效 ', previous: '', pill: true })}</p>` : ''}`
+        fuelDates.length > 1 && row.effective ? `${esc(row.effective)} 生效` : '')).join('')}</div>`
         : '<p class="muted">中油牌價暫時無法取得</p>'}
     </section>
     <section class="energy-power">${stat(`台電預估備轉容量率 ${dataAgeBadge(powerDay, '發布 ')}`, power?.reserveRate != null ? `${fmt(power.reserveRate)}%` : '—',
       [POWER_LIGHT[power?.indicator], Number.isFinite(power?.currentLoad) && `目前用電 ${fmt(power.currentLoad, 1)} 萬瓩`,
         power?.publishTime && `發布 ${esc(power.publishTime)}`, e.retainedFrom?.taipower && '沿用前次資料'].filter(Boolean).join('・'))}</section>`;
 
-  const cpc95 = e.cpc?.find(r => r.name === '95無鉛汽油');
-  const movers = commoditySeries.filter(item => item.change != null);
-  const biggest = movers.reduce((max, item) => !max || Math.abs(item.change) > Math.abs(max.change) ? item : max, null);
-  const marketSummary = items => items.filter(item => item.change != null).map(item =>
-    `${item.name ?? item.label} ${percentChange(item.change, 2)}${item.date ? `（${item.date.slice(5)}）` : ''}`).join('・');
-  const oil = marketSummary(series);
-  const commodity = marketSummary(movers);
-  const fuelSummary = cpc95 ? `中油 95 無鉛汽油每公升 <mark>${fmt(cpc95.price)} 元</mark>（${esc(cpc95.effective)} 生效）。` : '';
-  const supply = Number.isFinite(power?.reserveRate) ? `台電預估備轉容量率 <mark>${fmt(power.reserveRate)}%</mark>${POWER_LIGHT[power.indicator] ? `（${POWER_LIGHT[power.indicator]}）` : ''}。` : '';
-  els.energyGuide.innerHTML = [
-    biggest && `<p class="guide-alert"><strong>近 30 天最大變動</strong> ${biggest.name} ${percentChange(biggest.change, 2)}（${biggest.date}）</p>`,
-    (oil || fuelSummary) && `<h3>原油與油價</h3>${oil ? `<p>${oil}（原油至 ${lastCrudeDate}）</p>` : ''}${fuelSummary ? `<p>${fuelSummary}</p>` : ''}`,
-    commodity && `<h3>原物料期貨漲跌</h3><p>${commodity}</p>`,
-    supply && `<h3>供電</h3><p>${supply}</p>`,
-  ].filter(Boolean).join('');
+  const biggest = commoditySeries.filter(item => Number.isFinite(item.change))
+    .reduce((max, item) => !max || Math.abs(item.change) > Math.abs(max.change) ? item : max, null);
+  els.energyHighlight.innerHTML = biggest ? `原物料最大變動 <strong>${biggest.name} ${percentChange(biggest.change, 2)}</strong> ${dataAgeBadge(biggest.date)}` : '';
 }

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icon.svg" alt="TaiwanGlance" width="96" height="96">
+  <img src="icons/app.svg" alt="TaiwanGlance" width="96" height="96">
 </p>
 
 <h1 align="center">TaiwanGlance 台灣一覽</h1>
@@ -123,7 +123,7 @@ TaiwanGlance/
 ├── .env.example                # 環境變數範例
 ├── manifest.webmanifest        # PWA 設定
 ├── sw.js                       # Service Worker
-└── icon.svg                    # 圖示
+└── icons/                      # App 與介面圖示
 ```
 
 ## 快速開始

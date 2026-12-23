@@ -37,8 +37,8 @@ export function renderTemperatureChart(slots) {
   const all = [...temperatures, ...slots.map(slot => slot.apparent).filter(Number.isFinite)];
   if (!all.length) return '<p class="muted">逐時預報暫時無法取得</p>';
 
-  const width = 640, height = 232;
-  const left = 47, right = width - 24, top = 27, bottom = height - 28;
+  const width = 500, height = 154;
+  const left = 37, right = width - 20, top = 24, bottom = height - 23;
   const low = Math.floor(Math.min(...all)) - 1;
   const high = Math.ceil(Math.max(...all)) + 1;
   const first = slots[0].timestamp, last = slots.at(-1).timestamp;
@@ -50,7 +50,7 @@ export function renderTemperatureChart(slots) {
 
   const grid = [low, Math.round((low + high) / 2), high].map(value =>
     `<line x1="${left}" x2="${right}" y1="${y(value)}" y2="${y(value)}" class="weather-gridline"/>
-     <text x="${left - 13}" y="${y(value)}" text-anchor="end" dominant-baseline="central">${value}°</text>`).join('');
+     <text x="${left - 7}" y="${y(value)}" text-anchor="end" dominant-baseline="central">${value}°</text>`).join('');
   const labels = slots.filter((slot, index) => {
     if (index === 0 || index === slots.length - 1) return true;
     return index % 2 === 0 && last - slot.timestamp > 3_600_000;

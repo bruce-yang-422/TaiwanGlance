@@ -12,11 +12,15 @@ export const taipeiNow = () => new Date(new Date().toLocaleString('en-US', { tim
 
 export function apiSourceBadge(source, detail = '資料', { fromEnvFile = false } = {}) {
   const label = esc(`${detail}由 ${source} 授權 API 取得`);
-  const keyIcon = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="11" r="2.5"/><path d="m7 9 6-6m-3 3 2 2"/></svg>';
-  const api = `<span class="api-source-badge" role="img" aria-label="${label}" title="${label}">${keyIcon}API</span>`;
+  const api = `<span class="api-source-badge" role="img" aria-label="${label}" title="${label}"><img src="icons/api-key.svg" alt=""></span>`;
   if (!fromEnvFile) return api;
   const envLabel = esc(`${source} API 金鑰來自本機環境檔（TaiwanGlance.env 或 .env）`);
-  return `<span class="api-source-label">${api}<span class="api-source-badge api-source-env" role="img" aria-label="${envLabel}" title="${envLabel}">.env</span></span>`;
+  return `<span class="api-source-label">${api}<span class="api-source-badge api-source-env" role="img" aria-label="${envLabel}" title="${envLabel}"><img src="icons/env-file.svg" alt=""></span></span>`;
+}
+
+export function marketDirectionIcon(change) {
+  const direction = cls(change);
+  return direction ? `<img class="trend-icon" src="icons/trend-${direction}.svg" alt=""> ` : '';
 }
 
 // 多線曲線圖（時間顆粒用曲線，不用卡片）
@@ -64,5 +68,5 @@ export function lineChart(series, { width = 720, height = 200, unit = '', highli
   return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(chartLabel)}趨勢">${grid}${lines}${dates}</svg>`;
 }
 export function sparkline(points, color = '#f5b942', label = '') {
-  return lineChart([{ label, color, points }], { width: 220, height: 64, highlightRange: true, compact: true });
+  return lineChart([{ label, color, points }], { width: 220, height: 43, highlightRange: true, compact: true });
 }

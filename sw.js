@@ -1,10 +1,13 @@
 const scope = new URL(self.registration.scope);
 const prefix = `taiwanglance-shell:${scope.pathname}:`;
-const release = 'v27'; // GitHub Pages 以部署的頁面檔案雜湊取代此版本。
+const release = 'v33'; // GitHub Pages 以部署的頁面檔案雜湊取代此版本。
 const cacheName = prefix + release;
 const legacyCache = /^taiwanglance-v\d+$/;
 const shell = [
-  './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icon.svg',
+  './', 'index.html', 'css/style.css', 'manifest.webmanifest',
+  'icons/app.svg', 'icons/api-key.svg', 'icons/env-file.svg', 'icons/trend-up.svg', 'icons/trend-down.svg', 'icons/disclosure.svg',
+  'icons/weather-sunny.svg', 'icons/weather-partly.svg', 'icons/weather-cloudy.svg', 'icons/weather-showers.svg',
+  'icons/weather-rainy.svg', 'icons/weather-thunder.svg', 'icons/weather-foggy.svg', 'icons/weather-snowy.svg',
   'icons/app-192.png', 'icons/app-512.png', 'icons/app-maskable-512.png', 'icons/apple-touch-icon.png',
   'js/app.js', 'js/pwa.js', 'js/util.js', 'js/calendar.js', 'js/finance.js', 'js/news.js', 'js/weather.js', 'js/weather-chart.js',
   'js/guide.js', 'js/watchlist.mjs', 'js/ai-providers.mjs', 'js/cameras.js', 'js/market-time.js', 'js/preferences.mjs', 'js/cwa-weather.mjs',

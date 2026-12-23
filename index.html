@@ -7,14 +7,16 @@
 <meta name="description" content="台灣個人情勢儀表板：經濟金融、時事新聞、氣象環境，一個畫面掃一眼看懂就關掉。">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f1419">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/app.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <header class="topbar">
-  <h1 class="sr-only">TaiwanGlance 台灣一覽</h1>
-  <time id="taipeiClock"></time>
+  <div class="topbar-title">
+    <h1>台灣一覽</h1>
+    <time id="taipeiClock"></time>
+  </div>
   <div class="topbar-right">
     <span id="updatedAt" class="muted" role="status"></span>
     <button id="refreshBtn" type="button">讀取最新</button>
@@ -28,50 +30,73 @@
 <nav class="tabs" aria-label="儀表板區塊">
   <a href="#finance">經濟金融</a>
   <a href="#news">時事新聞</a>
+  <a href="#watchlist">關注清單</a>
+  <a href="#energy">能源原物料</a>
   <a href="#weather">氣象環境</a>
 </nav>
 <p id="connectionStatus" class="connection-status" role="status" hidden></p>
 
-<main class="guide-disabled">
-  <section class="hero">
-    <article class="card guide" id="guideCard" hidden>
-      <div class="card-head"><div class="guide-heading"><h2 id="guideTitle">每日導讀</h2><span id="guideDate"></span></div><span id="guideMeta" class="muted"></span></div>
-      <div id="guideNight"></div>
-      <div id="guideReminder"></div>
-      <div id="guideBody"><p class="muted">載入中…</p></div>
-    </article>
+<main>
+  <div class="overview-row">
+    <section class="card market-overview" aria-label="今日概況">
+      <div class="grid market-row" id="marketRow"></div>
+      <p id="marketOverviewNote" class="market-overview-note muted"></p>
+    </section>
     <article class="card calendar" id="calendarCard" aria-label="今日日曆"></article>
-  </section>
+  </div>
 
-  <section class="card market-overview" aria-label="今日概況">
-    <div class="grid market-row" id="marketRow"></div>
-    <p id="marketOverviewNote" class="market-overview-note muted"></p>
-  </section>
+  <article class="card guide" id="guideCard" aria-labelledby="guideTitle" hidden>
+    <div class="card-head"><div class="guide-heading"><h2 id="guideTitle">每日導讀</h2><span id="guideDate"></span></div><span id="guideMeta" class="muted"></span></div>
+    <div id="guideHeadline" class="guide-headline"></div>
+    <div id="guideReminder"></div>
+    <div id="guideNight"></div>
+    <section id="guideComparison" class="guide-comparison" aria-labelledby="guideComparisonTitle" hidden>
+      <div class="card-head"><h3 id="guideComparisonTitle">五組對照</h3><span id="guideComparisonMeta" class="muted"></span></div>
+      <div class="guide-comparison-content">
+        <ul id="guideGroups" class="guide-groups"></ul>
+        <div id="guideGroupSummary"></div>
+      </div>
+    </section>
+    <div id="guideBody"><p class="muted">載入中…</p></div>
+  </article>
+
   <div class="dashboard">
-  <section id="finance" class="panel-column" aria-label="經濟金融">
-    <article class="card">
-      <div class="card-head"><h2>三大法人買賣超（億元）</h2><span class="muted" id="institutionsMeta"></span></div>
-      <div id="institutions"></div>
-    </article>
-    <article class="card" id="internationalCard" hidden>
-      <div class="card-head"><h2>國際連動</h2><span class="muted" id="internationalMeta"></span></div>
-      <ul class="international-market" id="internationalList"></ul>
-      <p class="muted market-source-notice" id="internationalNote"></p>
-      <p class="muted market-source-notice" id="fredNotice" hidden>This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
-    </article>
-    <article class="card"><div class="card-head"><h2>市場溫度計</h2><span class="muted" id="thermoMeta"></span></div>
-      <div id="breadthBar"></div>
-      <div class="grid thermo" id="thermometer"></div><p id="thermoVerdict" class="verdict"></p></article>
-    <article class="card"><div class="card-head"><h2>期貨・台指期、電子期、金融期</h2><span class="muted" id="chipsMeta"></span></div>
-      <div id="futuresTable"></div>
-      <div class="grid chips" id="chips"></div></article>
-  </section>
+    <section id="finance" class="panel-column" aria-label="經濟金融">
+      <article class="card">
+        <div class="card-head"><h2>三大法人買賣超（億元）</h2><span class="muted" id="institutionsMeta"></span></div>
+        <div id="institutions"></div>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>市場溫度計</h2><span class="muted" id="thermoMeta"></span></div>
+        <div id="breadthBar"></div>
+        <div class="grid thermo" id="thermometer"></div><p id="thermoVerdict" class="verdict"></p>
+      </article>
+      <article class="card" id="futuresCard">
+        <div class="card-head"><h2>期貨・台指期、電子期、金融期</h2><span class="muted" id="chipsMeta"></span></div>
+        <div id="futuresTable"></div>
+        <div class="grid chips" id="chips"></div>
+      </article>
+    </section>
 
-  <section id="news" class="card">
-    <div class="card-head"><h2>時事新聞</h2><span class="muted" id="newsMeta"></span></div>
-    <div class="news-tabs" id="newsTabs"></div>
-    <ul class="news-list" id="newsList"></ul>
-  </section>
+    <div class="panel-column" id="newsColumn">
+      <section id="news" class="card">
+        <div class="card-head"><h2>時事新聞</h2><span class="muted" id="newsMeta"></span></div>
+        <div class="news-tabs" id="newsTabs"></div>
+        <ul class="news-list" id="newsList"></ul>
+        <details class="news-more" id="newsMore" hidden>
+          <summary><span id="newsMoreCount"></span><span class="news-collapse">收合其餘新聞</span></summary>
+          <ul class="news-list" id="newsMoreList"></ul>
+        </details>
+      </section>
+      <article class="card" id="internationalCard" hidden>
+        <div class="card-head"><h2>國際連動</h2><span class="muted" id="internationalMeta"></span></div>
+        <ul class="international-market" id="internationalList"></ul>
+        <p class="muted market-source-notice" id="internationalNote"></p>
+        <p class="muted market-source-notice" id="fredNotice" hidden>This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
+      </article>
+    </div>
+    <div class="panel-column dashboard-market" id="marketColumn"></div>
+  </div>
 
   <section id="watchlist" class="card">
     <div class="card-head"><h2>關注清單</h2><span class="muted" id="watchMeta"></span></div>
@@ -83,35 +108,47 @@
     </form>
   </section>
 
-  <div class="environment-column">
-    <section class="card" id="energy">
-      <div class="card-head"><h2>能源與原物料・近 30 天趨勢</h2><span class="muted" id="energyMeta"></span></div>
-      <div class="energy-columns">
-        <div>
-          <div id="energyAi" class="energy-guide" hidden></div>
-          <div id="energyGuide" class="energy-guide"></div>
-          <div id="crudeChart"></div>
-        </div>
-        <div class="energy-history">
-          <div class="commodities" id="commodities"></div>
-          <div class="energy-life" id="energyLife"></div>
-        </div>
-      </div>
-    </section>
+  <section class="card compact-panel" id="energy">
+    <div class="card-head">
+      <h2>能源與原物料・近 30 天趨勢</h2>
+      <div class="panel-meta muted"><span id="energyHighlight"></span><span id="energyMeta"></span></div>
+    </div>
+    <div class="energy-columns">
+      <div id="crudeChart"></div>
+      <div class="commodities" id="commodities"></div>
+      <div class="energy-life" id="energyLife"></div>
+    </div>
+    <details id="energyAi" class="energy-guide" hidden>
+      <summary><strong>能源 AI 導讀</strong> <span class="muted" id="energyAiMeta"></span></summary>
+      <div id="energyAiBody"></div>
+    </details>
+  </section>
 
-    <section id="weather" class="card weather-card">
-      <div class="card-head"><h2 id="weatherTitle">氣象環境・泰山區</h2><span class="muted" id="weatherMeta"></span></div>
-      <div class="news-tabs weather-places" id="weatherPlaces" role="group" aria-label="氣象地區"></div>
-      <div id="weatherNow" class="weather-now"></div>
-      <h3 class="sr-only">逐時溫度趨勢</h3><div id="hourlyChart"></div>
-      <h3 class="sr-only">一週預報</h3><div class="week" id="weekCards"></div>
-      <div class="weather-footer">
-        <div id="aqiLine"></div>
-        <p id="quakeLine" class="weather-quakes"></p>
+  <section id="weather" class="card compact-panel weather-card" aria-labelledby="weatherTitle">
+    <div class="card-head">
+      <h2 id="weatherTitle">氣象環境・泰山區</h2>
+      <div class="panel-meta">
+        <div class="news-tabs weather-places" id="weatherPlaces" role="group" aria-label="氣象地區"></div>
+        <span class="muted" id="weatherMeta"></span>
       </div>
-    </section>
-  </div>
-  </div>
+    </div>
+    <div class="weather-columns">
+      <div>
+        <div id="weatherNow" class="weather-now"></div>
+        <div id="weatherOutlook"></div>
+      </div>
+      <div>
+        <h3 class="sr-only">逐時溫度趨勢</h3><div id="hourlyChart"></div>
+      </div>
+      <div class="weather-week">
+        <h3>一週預報</h3><div class="week" id="weekCards"></div>
+        <div class="weather-footer">
+          <div id="aqiLine"></div>
+          <p id="quakeLine" class="weather-quakes"></p>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <section class="card" id="traffic" aria-labelledby="trafficTitle">
     <div class="card-head"><h2 id="trafficTitle">路況即時影像</h2></div>

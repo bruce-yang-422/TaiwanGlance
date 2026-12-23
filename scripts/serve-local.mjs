@@ -25,7 +25,7 @@ const mimeTypes = {
   html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript',
   json: 'application/json', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json',
 };
-const siteFiles = /^\/(?:index\.html|sw\.js|icon\.svg|manifest\.webmanifest|icons\/(?:app-192|app-512|app-maskable-512|apple-touch-icon)\.png|css\/style\.css|js\/[a-z-]+\.m?js|data\/(?:local\/)?(?:finance|news|energy|weather)\.json)$/;
+const siteFiles = /^\/(?:index\.html|sw\.js|manifest\.webmanifest|icons\/[a-z0-9-]+\.(?:svg|png)|css\/style\.css|js\/[a-z-]+\.m?js|data\/(?:local\/)?(?:finance|news|energy|weather)\.json)$/;
 
 function json(response, status, body) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });

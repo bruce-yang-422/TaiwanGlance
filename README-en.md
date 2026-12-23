@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icon.svg" alt="TaiwanGlance" width="96" height="96">
+  <img src="icons/app.svg" alt="TaiwanGlance" width="96" height="96">
 </p>
 
 <h1 align="center">TaiwanGlance</h1>
@@ -126,7 +126,7 @@ TaiwanGlance/
 ├── .env.example                # Environment variable template
 ├── manifest.webmanifest        # PWA manifest
 ├── sw.js                       # Service worker
-└── icon.svg                    # App icon
+└── icons/                      # App and interface icons
 ```
 
 ## Getting started

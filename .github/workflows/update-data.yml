@@ -10,7 +10,6 @@ on:
       - 'css/**'
       - 'js/**'
       - 'icons/**'
-      - 'icon.svg'
       - 'manifest.webmanifest'
       - 'sw.js'
   workflow_dispatch:
@@ -48,8 +47,8 @@ jobs:
         run: node scripts/fetch-data.mjs --pages
       - name: Assemble site
         run: |
-          cp -r index.html css js icons icon.svg manifest.webmanifest sw.js dist/
-          release=$(find index.html css js icons icon.svg manifest.webmanifest sw.js -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          cp -r index.html css js icons manifest.webmanifest sw.js dist/
+          release=$(find index.html css js icons manifest.webmanifest sw.js -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
           sed -Ei "s/^const release = 'v[0-9]+';/const release = '$release';/" dist/sw.js
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
