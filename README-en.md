@@ -40,7 +40,7 @@ The frontend is plain HTML, CSS, and JavaScript (ES modules) with no bundler. Mo
   - Market thermometer: advance/decline bar, limit-up/limit-down counts, turnover vs. the 20-day average, plus a one-line plain-language reading.
   - Futures: front-month day and night sessions for TAIEX (TX), Electronics (TE), and Finance (TF) futures; foreign investors' net open interest in TAIEX futures; put/call open-interest ratio.
   - Global links (optional): TSMC ADR (TSM), NVIDIA (NVDA), and the semiconductor ETF (SOXX) via Finnhub; the US 10-year Treasury yield and the broad US dollar index via FRED.
-- **Watchlist** — 22 tickers across five themed groups (exports & AI, manufacturing cycle, trade & logistics, domestic consumption & inflation, risk appetite). Add or remove tickers; the list is stored in `localStorage`. With Fugle enabled, TSMC (2330) shows a live quote.
+- **Watchlist** — 22 tickers across five themed groups (exports & AI, manufacturing cycle, trade & logistics, domestic consumption & inflation, risk appetite). Add or remove tickers from the list stored in `localStorage`. With Fugle enabled, the dashboard requests intraday snapshots for the listed stocks and ETFs and shows each trade time. It keeps the latest published close when a newer quote is unavailable.
 - **News** — Headlines from Central News Agency (CNA) RSS feeds (politics, world, society, business) and Public Television Service (PTS). Items are de-duplicated across categories, gossip and lottery results are filtered out, and world news is kept only when it matches a keyword list. Each item is tagged when it mentions a watchlist company, a policy term (tariffs, rate moves, export controls), or a local area. Only titles, summaries, and timestamps are shown, linking back to the original article.
 - **Energy & commodities** — 30-day trends for WTI, Dubai, and Brent crude; sparklines for gold, copper, natural gas, wheat, soybeans, and corn; CPC retail fuel prices; Taipower's operating reserve margin; and a plain-language summary.
 - **Weather** — Switch between Taishan and Luzhou districts in New Taipei City. Shows current conditions, an hourly temperature curve, a 7-day forecast with rain probability and UV index, AQI (PM2.5/PM10), and M3.5+ earthquakes near Taiwan over the past 7 days.
@@ -167,7 +167,7 @@ Open <http://127.0.0.1:5502/>. To use a different port, pass it as the first arg
 | `ANTHROPIC_API_KEY` | AI briefing via Anthropic Claude |
 | `ANTHROPIC_WORKSPACE_ID` | Workspace ID for organization-wide Claude keys (optional) |
 | `CWA_API_KEY` | Central Weather Administration open-data key for Taishan/Luzhou hourly forecasts (format `CWA-…`) |
-| `FUGLE_API_KEY` | Fugle market data API, for the TSMC (2330) quote |
+| `FUGLE_API_KEY` | Fugle market data API, for watchlist quotes |
 | `FINNHUB_API_KEY` | Finnhub, for TSM / NVDA / SOXX quotes |
 | `FRED_API_KEY` | FRED, for the US 10-year yield and broad dollar index (32 lowercase alphanumeric characters) |
 

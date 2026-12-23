@@ -244,6 +244,7 @@ watchForm.onsubmit = e => {
   if (Object.values(w).some(codes => codes.includes(code))) return;
   w[group].push(code);
   updateWatch(w);
+  if (navigator.onLine) refreshMarketData(loadSettings(), updateMarketView);
 };
 
 // 設定與備份

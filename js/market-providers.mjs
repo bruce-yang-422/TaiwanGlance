@@ -1,8 +1,11 @@
+const fugleQuoteLimit = 60;
+const stockSymbol = /^[0-9A-Z]{1,6}$/;
+
 export const MARKET_PROVIDERS = {
   fugle: {
-    name: '富果 Fugle', env: 'FUGLE_API_KEY', label: '台積電 2330',
+    name: '富果 Fugle', env: 'FUGLE_API_KEY', label: '關注清單盤中報價',
     docs: 'https://developer.fugle.tw/docs/data/http-api/intraday/quote/',
-    url: 'https://api.fugle.tw/marketdata/v1.0/stock/intraday/quote/2330',
+    url: 'https://api.fugle.tw/marketdata/v1.0/stock/intraday/quote/',
   },
   finnhub: {
     name: 'Finnhub', env: 'FINNHUB_API_KEY', label: '美股報價',
@@ -40,7 +43,9 @@ function marketResult(id, data) {
     const date = /^\d{4}-\d{2}-\d{2}$/.test(data.date) ? data.date : '';
     const tradedAt = data.lastTrade?.time ?? data.closeTime;
     const timestamp = Number.isFinite(tradedAt) && tradedAt > 0 ? isoStamp(tradedAt / 1000) : '';
-    return quoteResult(data.lastTrade?.price ?? data.closePrice, data.previousClose ?? data.referencePrice, timestamp || date, '元', data.changePercent);
+    const result = quoteResult(data.lastTrade?.price ?? data.closePrice, data.previousClose ?? data.referencePrice,
+      timestamp || date, '元', data.changePercent);
+    return result && { ...result, name: data.name, market: data.market };
   }
   if (id === 'finnhub') {
     const date = Number.isFinite(data.t) && data.t > 0 ? isoStamp(data.t * 1000) : '';
@@ -55,19 +60,25 @@ function marketResult(id, data) {
   return { price, date: observation.date, change, percent: base ? (price - base) / base * 100 : null };
 }
 
-export async function fetchMarketData(id, apiKey, signal) {
+export async function fetchMarketData(id, apiKey, signal, watchCodes) {
   if (!Object.hasOwn(MARKET_PROVIDERS, id) || !validMarketKey(id, apiKey)) return { error: 'key' };
   const provider = MARKET_PROVIDERS[id];
-  if (!provider.series) return fetchReading(id, provider.url, apiKey, '', signal);
-  const entries = await Promise.all(Object.keys(provider.series).map(async symbol =>
+  if (id === 'fugle' && watchCodes === undefined) return fetchReading(id, provider.url, apiKey, '2330', signal);
+  const symbols = id === 'fugle'
+    ? [...new Set((Array.isArray(watchCodes) ? watchCodes : []).filter(code => typeof code === 'string' && stockSymbol.test(code)))]
+    : Object.keys(provider.series);
+  const requested = id === 'fugle' ? symbols.slice(0, fugleQuoteLimit) : symbols;
+  const entries = await Promise.all(requested.map(async symbol =>
     [symbol, await fetchReading(id, provider.url, apiKey, symbol, signal)]));
   const data = Object.fromEntries(entries.flatMap(([symbol, result]) => result.data ? [[symbol, result.data]] : []));
   const count = Object.keys(data).length;
-  return count ? { data, missing: entries.length - count } : { error: entries[0][1].error };
+  if (count) return { data, missing: symbols.length - count };
+  return { error: entries.find(([, result]) => result.error !== 'empty')?.[1].error ?? 'empty' };
 }
 
 async function fetchReading(id, endpoint, apiKey, symbol, signal) {
   const url = new URL(endpoint);
+  if (id === 'fugle') url.pathname += symbol;
   if (id === 'finnhub') {
     url.searchParams.set('symbol', symbol);
     url.searchParams.set('token', apiKey);

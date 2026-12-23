@@ -1,4 +1,5 @@
 import { MARKET_PROVIDERS, fetchMarketData, validMarketKey } from './market-providers.mjs';
+import { loadWatch } from './watchlist.mjs';
 
 const formSection = document.getElementById('marketSettings');
 const fields = document.getElementById('marketProviderSettings');
@@ -78,7 +79,8 @@ export function refreshMarketData(settings, onChange, force = false) {
   for (const row of rows) {
     const { id, provider } = row;
     const config = settings.marketProviders?.[id];
-    if (!config?.enabled) {
+    const watchCodes = id === 'fugle' ? [...new Set(Object.values(loadWatch()).flat())] : undefined;
+    if (!config?.enabled || watchCodes?.length === 0) {
       row.apiState?.controller?.abort();
       row.apiState = null;
       row.status.textContent = '';
@@ -97,24 +99,25 @@ export function refreshMarketData(settings, onChange, force = false) {
       continue;
     }
     const previous = row.apiState;
-    if (previous?.key === config.apiKey &&
+    const watchKey = watchCodes?.join(',');
+    if (previous?.key === config.apiKey && previous.watchKey === watchKey &&
         (previous.controller || (!force && Date.now() - previous.checkedAt < 60 * 60 * 1000))) continue;
     previous?.controller?.abort();
     if (previous?.key !== config.apiKey && clearReading(row)) onChange(id);
     const controller = new AbortController();
-    const state = { key: config.apiKey, controller, checkedAt: row.data ? previous?.checkedAt : undefined };
+    const state = { key: config.apiKey, watchKey, controller, checkedAt: row.data ? previous?.checkedAt : undefined };
     row.apiState = state;
     row.status.textContent = '讀取中…';
     const useLocalServer = local && (provider.localOnly || !config.apiKey);
     const request = useLocalServer ? fetch('api/market-data', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error',
-      body: JSON.stringify({ provider: id, apiKey: config.apiKey }),
+      body: JSON.stringify({ provider: id, apiKey: config.apiKey, watchCodes }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
     }).then(response => response.ok ? response.json() : { error: 'unavailable' })
-      : fetchMarketData(id, config.apiKey, controller.signal);
+      : fetchMarketData(id, config.apiKey, controller.signal, watchCodes);
     request.catch(() => ({ error: 'unavailable' })).then(({ data, error, missing }) => {
       if (controller.signal.aborted) return;
-      row.apiState = { key: state.key, checkedAt: Date.now() };
+      row.apiState = { key: state.key, watchKey: state.watchKey, checkedAt: Date.now() };
       const hadData = Boolean(row.data);
       row.data = data ?? null;
       row.source.hidden = !data;

@@ -90,7 +90,7 @@ async function generateGuide(request, response) {
 async function readMarketData(request, response) {
   const payload = await readLocalJson(request, response, '市場資料請求過長');
   if (!payload) return;
-  const { provider, apiKey = '' } = payload.input ?? {};
+  const { provider, apiKey = '', watchCodes } = payload.input ?? {};
   if (!Object.hasOwn(MARKET_PROVIDERS, provider) || typeof apiKey !== 'string') {
     return json(response, 400, { error: '請選擇有效的市場資料服務' });
   }
@@ -98,7 +98,7 @@ async function readMarketData(request, response) {
   if (!validMarketKey(provider, key)) return json(response, 200, { error: 'key' });
   const controller = new AbortController();
   response.once('close', () => controller.abort());
-  const result = await fetchMarketData(provider, key, controller.signal);
+  const result = await fetchMarketData(provider, key, controller.signal, watchCodes);
   if (!response.destroyed) json(response, 200, result);
 }
 

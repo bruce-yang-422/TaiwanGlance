@@ -246,13 +246,6 @@ export function renderWatch(f, els, fugle) {
   const watch = loadWatch();
   const cashDay = latestCashDay(f);
   const intra = f.intraday?.items || {};
-  const fugleDay = marketDay(fugle?.date);
-  els.watchMeta.textContent = [
-    f.stocks?.date && '盤後收盤',
-    updateLabel(f.fetchedAt),
-    snapshotDelay(f),
-    f.retainedFrom?.otcWatch && '上櫃行情沿用前次資料',
-  ].filter(Boolean).join('・');
   const quoteFor = code => {
     const listed = f.stocks?.watch?.[code];
     const s = listed ?? f.otcWatch?.[code], i = intra[code];
@@ -265,21 +258,34 @@ export function renderWatch(f, els, fugle) {
     const date = snapshot ? intradayDay : closeDay;
     const time = snapshot ? snapshotTime(i) : '';
     const quote = { code, listed, s, i, snapshot, price, change, date, time };
-    if (code !== '2330' || !fugleDay || !Number.isFinite(fugle?.price)) return quote;
-    const apiTime = fugle.date.includes('T') ? snapshotTime({ time: fugle.date }) : '';
+    const api = fugle?.[code];
+    const fugleDay = marketDay(api?.date);
+    if (!fugleDay || !Number.isFinite(api.price)) return quote;
+    const apiTime = api.date.includes('T') ? snapshotTime({ time: api.date }) : '';
     // 正式收盤公布後，只有價位相同的 API 報價才可作為同日來源。
-    const samePeriod = fugleDay === date && (snapshot ? apiTime && apiTime >= time : fugle.price === price);
+    const samePeriod = fugleDay === date && (snapshot ? apiTime && apiTime >= time : api.price === price);
     if (Number.isFinite(price) && fugleDay <= date && !samePeriod) return quote;
     const apiSnapshot = !Number.isFinite(s?.close) || fugleDay > closeDay;
-    return { ...quote, snapshot: apiSnapshot, price: fugle.price, change: apiSnapshot ? fugle.change : change,
-      date: fugleDay, time: apiTime, api: true };
+    return { ...quote, snapshot: apiSnapshot, price: api.price, change: apiSnapshot ? api.change : change,
+      date: fugleDay, time: apiSnapshot ? apiTime : '', api };
   };
+  const quotesByCode = new Map([...new Set(Object.values(watch).flat())].map(code => [code, quoteFor(code)]));
+  const quotes = [...quotesByCode.values()];
+  const referenceDay = [cashDay, ...quotes.map(quote => quote.date)].sort().at(-1);
+  const snapshotCount = quotes.filter(quote => quote.snapshot && quote.date === referenceDay).length;
+  const fetched = formatUpdate(f.fetchedAt);
+  els.watchMeta.textContent = [
+    snapshotCount ? `盤中快照 ${snapshotCount}/${quotes.length} 檔` : '盤後收盤',
+    fetched && `收盤資料抓取 ${fetched}`,
+    quotes.some(quote => quote.snapshot && !quote.api) && snapshotDelay(f),
+    f.retainedFrom?.otcWatch && '上櫃行情沿用前次資料',
+  ].filter(Boolean).join('・');
   const row = ({ code, listed, s, i, snapshot, price, change, date, time, api }, referenceDay) => {
     const base = price != null && change != null ? price - change : null;
     const symbol = esc(code);
     const reference = watchSymbols.get(code);
-    const name = reference?.name || s?.name || i?.name;
-    const market = s ? (listed ? '上市' : '上櫃') : '';
+    const name = reference?.name || s?.name || api?.name || i?.name;
+    const market = s ? (listed ? '上市' : '上櫃') : { TSE: '上市', OTC: '上櫃' }[api?.market] || '';
     return `<div class="watch-row"><div>${name ? `<strong>${esc(name)}</strong> <span class="muted">${symbol} ${market}</span>` : symbol}
         ${reference?.role ? `<div class="muted">${esc(reference.role)}</div>` : ''}
         ${date ? `<div class="muted">${marketDateBadge(date, referenceDay, { previous: snapshot ? '較早快照' : '最近交易日' })}${time ? ` ${esc(time)}` : ''}</div>` : ''}</div>
@@ -288,9 +294,8 @@ export function renderWatch(f, els, fugle) {
         <button type="button" data-remove="${symbol}" aria-label="移除 ${symbol}">移除</button></div></div>`;
   };
   const group = ({ id, title, indicator, focus }, index) => {
-    const quotes = watch[id].map(quoteFor);
+    const quotes = watch[id].map(code => quotesByCode.get(code));
     const date = quotes.map(quote => quote.date).sort().at(-1) || '';
-    const referenceDay = cashDay > date ? cashDay : date;
     const sameDay = quotes.filter(quote => date && quote.date === date && Number.isFinite(quote.price));
     const useSnapshots = !sameDay.some(quote => !quote.snapshot);
     const changes = sameDay.filter(quote => quote.snapshot === useSnapshots)
