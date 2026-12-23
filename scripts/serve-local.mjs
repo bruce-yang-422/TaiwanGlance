@@ -84,7 +84,7 @@ async function generateGuide(request, response) {
   const upstream = await fetch(endpoint, {
     method: 'POST', redirect: 'error',
     headers, body: JSON.stringify(body),
-    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45_000)]),
+    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(85_000)]),
   });
   if (!upstream.ok) {
     await upstream.body?.cancel();

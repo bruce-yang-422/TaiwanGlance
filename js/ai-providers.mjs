@@ -35,14 +35,14 @@ export function guideRequest(provider, { apiKey, endpoint, model, prompt, worksp
     headers['anthropic-version'] = '2026-10-21';
     if (browser) headers['anthropic-dangerous-direct-browser-access'] = 'true';
     if (workspaceId) headers['anthropic-workspace-id'] = workspaceId;
-    body.max_tokens = 2_200;
+    body.max_tokens = 4_000;
     if (preset === config.models[0]) body.thinking = { type: 'disabled' };
     else if (preset) body.output_config = { effort: 'low' };
   } else if (provider === 'gemini' && preset) {
-    body.max_tokens = 2_200;
+    body.max_tokens = 4_000;
     body.reasoning_effort = 'low';
   } else if (provider === 'openai' && preset) {
-    body.max_completion_tokens = 2_200;
+    body.max_completion_tokens = 4_000;
     body.reasoning_effort = 'none';
   }
   return { endpoint: config?.endpoint || endpoint, headers, body };
