@@ -196,7 +196,7 @@ function newsSection(news) {
   return { rows, lines };
 }
 
-function weatherSection(w, rain, stamp) {
+function weatherSection(w, stamp) {
   const place = w.placeName ?? '';
   const today = stamp.slice(0, 10), hour = stamp.slice(0, 13) + ':00';
   const now = currentWeather(w, stamp);
@@ -211,15 +211,12 @@ function weatherSection(w, rain, stamp) {
   const periods = (w.forecast?.hourly?.rain_periods ?? []).filter(period => Date.parse(period.end) > instant && Date.parse(period.start) < instant + 12 * 3_600_000);
   const quakes = w.earthquakes;
   const uv = w.forecast?.outlook?.[today];
-  const observed = [['近 1 小時', rain?.hourly], ['近 3 小時', rain?.threeHours], ['近 24 小時', rain?.day]];
   return {
     rows: present([
       Number.isFinite(now.temperature) && row(`${place}氣溫`, now.time, now.temperature, '°C', { note, digits: 1 }),
       row(`${place}體感溫度`, now.time, now.apparentTemperature, '°C', { digits: 1 }), row(`${place}濕度`, now.time, now.humidity, '%', { digits: 0 }),
       ...periods.map(({ start, end, probability }) => Number.isFinite(probability)
         && row(`${place}降雨機率`, start, probability, '%', { note: `${taipei(start).slice(11)}–${taipei(end).slice(11)}` })),
-      ...observed.map(([label, value]) => value === 'trace' ? row(`${label}雨量`, rain.time, null, 'mm', { note: `雨跡；${rain.station}站` })
-        : Number.isFinite(value) && row(`${label}雨量`, rain.time, value, 'mm', { note: `${rain.station}站` })),
       row('紫外線指數', today, uv?.uvIndex, '', { note: Number.isFinite(uv?.uvIndex) ? uv.uvLevel : '' }),
       Number.isFinite(aqi) && row('空氣品質 AQI', hour, aqi, '', { digits: 0, note: quality }),
       row('PM2.5', hour, pm25, 'μg/m³'), row('PM10', hour, pm10, 'μg/m³'),
@@ -235,14 +232,14 @@ function weatherSection(w, rain, stamp) {
   };
 }
 
-export function buildExport({ finance, news, energy, weather, groups, readings = {}, rain }, now = new Date()) {
+export function buildExport({ finance, news, energy, weather, groups, readings = {} }, now = new Date()) {
   const stamp = now.toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).replace(' ', 'T');
   const sections = [
     { id: 'market', title: '市場', fetchedAt: finance.fetchedAt, ...marketSection(finance, readings) },
     { id: 'watch', title: '關注清單', fetchedAt: finance.fetchedAt, ...watchSection(groups) },
     { id: 'energy', title: '能源原物料', fetchedAt: energy.fetchedAt, ...energySection(energy) },
     { id: 'news', title: '新聞', fetchedAt: news.fetchedAt, ...newsSection(news) },
-    { id: 'weather', title: '氣象環境', fetchedAt: weather.fetchedAt, ...weatherSection(weather, rain, stamp) },
+    { id: 'weather', title: '氣象環境', fetchedAt: weather.fetchedAt, ...weatherSection(weather, stamp) },
   ];
   return { exportedAt: stamp.slice(0, 16).replace('T', ' '), sections };
 }

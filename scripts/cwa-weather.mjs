@@ -35,7 +35,6 @@ function parseCurrent(script, anchor, townId) {
     temperature: numberOrNull(data.C_T),
     apparentTemperature: numberOrNull(data.C_AT),
     humidity: numberOrNull(data.RH),
-    hourlyRain: numberOrNull(data.Rain),
     sunrise: clock(data.Sunrise),
     sunset: clock(data.Sunset),
   };

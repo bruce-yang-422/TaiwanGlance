@@ -33,7 +33,7 @@ export function currentWeather({ forecast, liveCurrent }, stamp = taipeiStamp())
     return {
       icon, description, hasReading: false, fromOpenMeteo: true, time: liveCurrent.time,
       temperature: liveCurrent.temperature_2m, apparentTemperature: liveCurrent.apparent_temperature,
-      humidity: liveCurrent.relative_humidity_2m, hourlyRain: null, fromCwaApi: false, fromEnvFile: false,
+      humidity: liveCurrent.relative_humidity_2m, fromCwaApi: false, fromEnvFile: false,
     };
   }
   const now = taipeiTime(stamp);
@@ -66,7 +66,6 @@ export function currentWeather({ forecast, liveCurrent }, stamp = taipeiStamp())
     fromEnvFile: hourly?.fromEnvFile === true,
     apparentTemperature: hasReading ? reading.apparentTemperature : hourly?.apparent_temperature?.[index],
     humidity: hasReading ? reading.humidity : hourly?.relative_humidity_2m?.[index],
-    hourlyRain: hasReading ? reading.hourlyRain : null,
   };
 }
 
@@ -135,23 +134,6 @@ function renderRainForecast(forecast, now) {
     : '<p class="muted">暫無降雨機率預報</p>');
 }
 
-export function renderObservedRain(observation, townshipReading, element) {
-  const heading = '<h3>實測雨量</h3>';
-  const validRain = value => value === 'trace' || (Number.isFinite(value) && value >= 0);
-  const periods = [['近 1 小時', observation?.hourly], ['近 3 小時', observation?.threeHours], ['近 24 小時', observation?.day]]
-    .filter(([, value]) => validRain(value));
-  const useStation = periods.length > 0 && Number.isFinite(Date.parse(observation?.time));
-  const useTownship = validRain(townshipReading?.hourlyRain) && Number.isFinite(taipeiTime(townshipReading?.time));
-  const time = useStation ? observation.time : useTownship ? `${townshipReading.time}+08:00` : '';
-  const source = useStation ? `${esc(observation.station)}站` : '鄉鎮觀測';
-  const amounts = useStation ? periods : [['近 1 小時', townshipReading?.hourlyRain]];
-  const age = Date.now() - Date.parse(time);
-  element.innerHTML = heading + (time
-    ? `<dl class="observed-rain">${amounts.map(([label, value]) => `<div><dt>${label}</dt><dd>${value === 'trace' ? '雨跡' : `${fmt(value, 1)} mm`}</dd></div>`).join('')}</dl>
-       <p class="muted">${source}・<time datetime="${esc(time)}">${formatTaipei(time).slice(5)}</time>${age > 2 * HOUR ? '・較早觀測' : ''}</p>`
-    : '<p class="muted">暫無實測資料</p>');
-}
-
 export function renderWeather(w, els) {
   const f = w.forecast;
   const now = taipeiStamp();
@@ -213,7 +195,6 @@ export function renderWeather(w, els) {
   els.weatherOutlook.innerHTML = (uv ? `<p class="weather-outlook">${esc(uv)}</p>` : '') + outlook;
   els.weatherRain.innerHTML = renderRainForecast(f, now)
     + (w.cwaLocked ? unlockButton('cwa', '解鎖逐 3 小時降雨機率', '中央氣象署 CWA') : '');
-  renderObservedRain(w.rainObservation, f?.current, els.weatherObservedRain);
   els.hourlyChart.innerHTML = renderTemperatureChart(slots);
 
   if (!daily?.time?.some(date => date >= dateToday)) {

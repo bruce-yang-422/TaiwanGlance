@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from '../js/ai-providers.mjs';
-import { loadCwaRainObservations, validCwaKey } from '../js/cwa-weather.mjs';
 import { MARKET_PROVIDERS, fetchMarketData, validMarketKey } from '../js/market-providers.mjs';
 import { loadLocalEnv } from './local-env.mjs';
 
@@ -22,9 +21,6 @@ const marketEnvProviders = Object.entries(MARKET_PROVIDERS).flatMap(([id, { env 
   envFileKeys.has(env) && validMarketKey(id, process.env[env]?.trim()) ? [id] : []);
 const guidePath = '/api/guide';
 const marketPath = '/api/market-data';
-const rainPath = '/api/weather-rain';
-let rainRequest;
-let rainExpiresAt = 0;
 const mimeTypes = {
   html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript',
   json: 'application/json', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json',
@@ -115,18 +111,6 @@ async function readMarketData(request, response) {
   if (!response.destroyed) json(response, 200, { ...result, fromEnvFile });
 }
 
-async function readWeatherRain(request, response) {
-  if (!await readLocalJson(request, response, '雨量請求過長')) return;
-  const key = process.env.CWA_API_KEY?.trim();
-  if (!validCwaKey(key)) return json(response, 200, {});
-  if (Date.now() >= rainExpiresAt) {
-    rainExpiresAt = Date.now() + 60_000;
-    rainRequest = loadCwaRainObservations(key).catch(() => null);
-  }
-  const observations = await rainRequest;
-  if (!response.destroyed) json(response, observations ? 200 : 502, observations ?? { error: '無法讀取測站雨量' });
-}
-
 const server = createServer(async (request, response) => {
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -139,7 +123,6 @@ const server = createServer(async (request, response) => {
     if (path === guidePath && request.method === 'POST') return await generateGuide(request, response);
     if (path === marketPath && request.method === 'GET') return json(response, 200, { envFileProviders: marketEnvProviders });
     if (path === marketPath && request.method === 'POST') return await readMarketData(request, response);
-    if (path === rainPath && request.method === 'POST') return await readWeatherRain(request, response);
     const file = path === '/' ? '/index.html' : path;
     // 靜態預覽僅提供已知網站資源，避免傳送環境變數檔或工作目錄中的其他檔案。
     if (!siteFiles.test(file) || !['GET', 'HEAD'].includes(request.method)) return json(response, 404, { error: '找不到頁面' });

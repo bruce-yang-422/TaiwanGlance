@@ -45,7 +45,7 @@ The frontend uses plain HTML, CSS, and native ES modules with no build step and 
 - **Curated News** — Central News Agency (CNA) RSS feeds (Politics, World, Society & Lifestyle, Business including Technology) plus The Reporter (in-depth tab; CC BY-NC-ND 3.0 TW, titles and links only, excluded from AI briefings and exports). Local mode adds Public Television Service (PTS). Similar headlines from different outlets are merged. Articles are deduplicated across categories by normalized URL, gossip and lottery draws are filtered out, and World headlines are kept only when matching curated keywords. Stories are automatically tagged for watched tickers, policy terms (export controls, rate hikes/cuts, tariffs), and local areas (Taishan, Wugu). Each tab shows 9 items by default with an expandable overflow list linking back to the source.
 - **Energy & Commodities** — 30-day multi-line chart for WTI, Brent, and Dubai crude oil (with FRED enabled locally, WTI and Brent prefer EIA spot prices fetched hourly with the other FRED indicators; Dubai stays with Taiwan's Energy Administration); CPC retail gasoline and diesel prices; and Taipower's estimated operating reserve margin indicator. Local mode also renders 30-day commodity futures sparklines (gold, copper, natural gas, wheat, soybeans, corn) and highlights the largest mover (public Pages shows World Bank monthly averages with 12-month sparklines instead). When AI briefings are enabled, the energy section is mirrored inside a collapsible panel here.
 - **Recycled Materials** — Supplementary economic indicators, queried once a day: month-over-month and year-over-year changes in US scrap producer price indexes for corrugated paper, copper, iron and steel, stainless steel, and aluminum (BLS `WPU091203`, `WPU102301`, `WPU1012`, `WPU101212`, `WPU102302`; no key needed). Local mode adds Da Fon's daily recycling prices (the latest 40 days are accumulated to show changes) and Feng Hsin Steel's weekly scrap purchase price (compiled by Juyi Steel). The US indexes are not Taiwanese recycling prices. Da Fon states that its prices may not be systematically extracted or republished without authorization, so they stay on the local machine and the public site only links to them.
-- **Weather & Environment** — Switch between Taishan, Wugu, and Luzhou districts in New Taipei City. Displays current conditions, apparent temperature, humidity, sunrise/sunset, UV index, 3-hour precipitation probability bars (when CWA OpenData hourly data is available, otherwise falling back to daytime probability), observed rainfall (querying CWA rain stations `C1AI60`/`C0AD30` for 1h/3h/24h totals via `/api/weather-rain` in local mode, or falling back to township 1h observations), a 12-hour temperature and feels-like curve, a 7-day forecast, Air Quality (US AQI, PM2.5, PM10), and M3.5+ earthquakes near Taiwan over the past 7 days.
+- **Weather & Environment** — Switch between Taishan, Wugu, and Luzhou districts in New Taipei City. Displays current conditions, apparent temperature, humidity, sunrise/sunset, UV index, 3-hour precipitation probability bars (when CWA OpenData hourly data is available, otherwise falling back to daytime probability), a 12-hour temperature and feels-like curve, a 7-day forecast, Air Quality (US AQI, PM2.5, PM10), and M3.5+ earthquakes near Taiwan over the past 7 days.
 - **Live Traffic Cameras** — Three New Taipei City CCTV HLS streams (Taishan, Wugu, Luzhou). Streams connect lazily via `IntersectionObserver` when scrolled into view (or only on manual click if `prefers-reduced-motion` is enabled) and support reload and enlarged modal viewing.
 - **Tear-Off Calendar** — Gregorian date, ROC year, weekday, Chinese lunar date (mapped in code to stems, branches, and Chinese numerals to avoid inconsistent mobile `Intl` output), solar terms, and a compact monthly calendar.
 - **AI Briefing (Optional, Off by Default)** — Generates a plain-language briefing from the day's market, energy, and news data alongside the five-group watchlist comparison bar chart, published night futures note, and 95-octane fuel price reminder. Uses Taiwan's color convention (red up, green down) and strictly avoids investment advice or predictions. Switches automatically to a midday edition on weekdays between 09:00 and 13:30 (Asia/Taipei).
@@ -76,7 +76,6 @@ flowchart LR
 
   B -. "optional: user-entered keys" .-> X["AI Providers / CWA F-D0047-069 / Fugle / Finnhub"]
   SL -. "POST /api/guide, /api/market-data<br/>using local env keys" .-> X
-  SL -. "POST /api/weather-rain<br/>using CWA_API_KEY" .-> R["CWA Rain Stations O-A0002-001"]
   SL -. "POST /api/market-data<br/>using FRED_API_KEY" .-> FR["FRED API (local only)"]
 ```
 
@@ -94,7 +93,6 @@ When served from `localhost`, `127.0.0.1`, or `[::1]`, the frontend reads `data/
 | Commodity futures (Yahoo Finance) | Included | Skipped (UI links to Yahoo Finance) |
 | PTS news | Included | Skipped |
 | CWA hourly API (`F-D0047-069`) | Used if `CWA_API_KEY` is set; falls back to public pages | Disabled; parses public CWA township pages |
-| Station rainfall (`O-A0002-001`) | Served via local `serve-local.mjs` | Unavailable; shows township 1h reading |
 | FRED Treasury & USD index | Served via local `serve-local.mjs` | Unavailable (local preview only) |
 
 If resilient fields fail to fetch (TPEx index, TPEx closing quotes, TPEx institutional flows, or Taipower reserve margin), `fetch-data.mjs` carries over the last known good data with its original timestamp and flags it in the UI. In Pages mode, the script first tries to read the previously published site's JSON before falling back to the repository snapshot.
@@ -111,7 +109,7 @@ TaiwanGlance/
 │   ├── pwa.js                        # PWA install flow, offline JSON snapshot cache, SW updates
 │   ├── finance.js                    # Overview, institutional flows, thermometer, futures, watchlist, energy
 │   ├── news.js                       # News tabs, overflow disclosure, and keyword tagging
-│   ├── weather.js                    # Weather panel, rain probability, observed rain, AQI, earthquakes
+│   ├── weather.js                    # Weather panel, rain probability, AQI, earthquakes
 │   ├── weather-chart.js              # 12-hour temperature & apparent temperature SVG chart
 │   ├── calendar.js                   # Tear-off calendar, lunar mapping, solar terms
 │   ├── cameras.js                    # Lazy-loaded HLS CCTV player (hls.js) and modal dialog
@@ -119,7 +117,7 @@ TaiwanGlance/
 │   ├── ai-providers.mjs              # AI provider configs and payload builders (browser + server)
 │   ├── market-providers.mjs          # Fugle, Finnhub, and FRED clients
 │   ├── market-data.js                # Market API settings UI and fetch scheduler
-│   ├── cwa-weather.mjs               # District definitions, CWA OpenData hourly & rainfall clients
+│   ├── cwa-weather.mjs               # District definitions, CWA OpenData hourly client
 │   ├── preferences.mjs               # Settings persistence, schema validation, JSON import/export
 │   ├── watchlist.mjs                 # Default watchlist groups and localStorage helpers
 │   ├── open-data.mjs                 # Keyless browser-direct sources: Open-Meteo, USGS, TWSE index fallback
@@ -181,7 +179,7 @@ node scripts/serve-local.mjs 8080
 Local scripts load optional `TaiwanGlance.env` and `.env` files from the repository root (both are gitignored). Precedence for duplicate keys is: **existing process environment → `TaiwanGlance.env` → `.env`**.
 
 - `fetch-data.mjs` uses `CWA_API_KEY`.
-- `serve-local.mjs` proxies AI, market data, and rainfall station requests using the remaining keys so secrets stay out of browser storage. Restart `serve-local.mjs` after editing either file.
+- `serve-local.mjs` proxies AI and market data requests using the remaining keys so secrets stay out of browser storage. Restart `serve-local.mjs` after editing either file.
 - Data fetched via an authenticated API displays a key icon; an adjacent `.env` icon indicates the key came from a local environment file. Local preview prioritizes environment-file keys for supported AI and market providers, and weather prefers any non-stale hourly forecast fetched with an environment-file key by `fetch-data.mjs`.
 
 | Variable | Purpose |
@@ -190,7 +188,7 @@ Local scripts load optional `TaiwanGlance.env` and `.env` files from the reposit
 | `GEMINI_API_KEY` | AI briefing via Google Gemini |
 | `ANTHROPIC_API_KEY` | AI briefing via Anthropic Claude |
 | `ANTHROPIC_WORKSPACE_ID` | Optional Workspace ID for organization-scoped Claude keys |
-| `CWA_API_KEY` | CWA OpenData key (`CWA-…`) for Taishan/Wugu/Luzhou hourly forecasts and local rain station observations |
+| `CWA_API_KEY` | CWA OpenData key (`CWA-…`) for Taishan/Wugu/Luzhou hourly forecasts |
 | `FUGLE_API_KEY` | Fugle market data token for watchlist intraday snapshots (up to 60 symbols) |
 | `FINNHUB_API_KEY` | Finnhub token for `TSM`, `NVDA`, and `SOXX` quotes |
 | `FRED_API_KEY` | FRED API v1 key (32 lowercase alphanumeric chars) for `DGS10`, `DTWEXBGS`, `DCOILWTICO`, and `DCOILBRENTEU` (local preview only) |
@@ -273,7 +271,7 @@ The workflow requires only `contents: read` and never commits fetched data back 
 | Commodity futures (local mode) | Yahoo Finance daily futures charts |
 | Retail fuel prices & power reserve margin | CPC Corporation & Taipower open data |
 | News | Central News Agency (CNA) RSS, PTS News (local mode) |
-| Weather forecasts & observed rainfall | CWA township forecast pages, CWA OpenData `F-D0047-069` (hourly) & `O-A0002-001` (rainfall stations) |
+| Weather forecasts | CWA township forecast pages, CWA OpenData `F-D0047-069` (hourly) |
 | Air quality | Open-Meteo Air Quality (CAMS, CC BY 4.0) |
 | Earthquakes | U.S. Geological Survey (USGS) |
 | Live traffic cameras | New Taipei City Transportation Department CCTV HLS streams |
