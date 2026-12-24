@@ -6,7 +6,7 @@ import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { loadCwaWeather } from './cwa-weather.mjs';
 import { loadLocalEnv } from './local-env.mjs';
 import { DEFAULT_WATCH_CODES } from '../js/watchlist.mjs';
-import { WEATHER_PLACES } from '../js/cwa-weather.mjs';
+import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES } from '../js/cwa-weather.mjs';
 import { EARTHQUAKE_URL, airQualityUrl, taiwanEarthquakes } from '../js/open-data.mjs';
 import { loadDailyReports } from './commodity-reports.mjs';
 import { mergeHistory, otcMonthUrl, parseStockMonth, stockMonthUrl, HISTORY_DAYS } from '../js/stock-history.mjs';
@@ -537,13 +537,15 @@ async function weather() {
     if (air.error) forecast.errors.push(`aqi: ${air.error.message}`);
     return { ...forecast, aqi: air.aqi };
   }
-  const [taishan, luzhou, seismic] = await Promise.all([
-    district(WEATHER_PLACES.taishan), district(WEATHER_PLACES.luzhou),
+  const [districts, seismic] = await Promise.all([
+    Promise.all(Object.entries(WEATHER_PLACES).map(async ([id, place]) => [id, await district(place)])),
     earthquakes().then(earthquakes => ({ earthquakes }), error => ({ error })),
   ]);
-  const errors = [...taishan.errors, ...luzhou.errors.map(error => `蘆洲區 ${error}`)];
+  const { [DEFAULT_WEATHER_PLACE]: main, ...locations } = Object.fromEntries(districts);
+  const errors = [...main.errors, ...Object.entries(locations).flatMap(([id, { errors: failed }]) =>
+    failed.map(error => `${WEATHER_PLACES[id].name} ${error}`))];
   if (seismic.error) errors.push(`earthquakes: ${seismic.error.message}`);
-  return { fetchedAt: now.toISOString(), ...taishan, locations: { luzhou }, earthquakes: seismic.earthquakes, errors };
+  return { fetchedAt: now.toISOString(), ...main, locations, earthquakes: seismic.earthquakes, errors };
 }
 
 // 公開部署只讀 dist/data，避免把倉庫裡的個人版快照混入 Pages。

@@ -2,6 +2,7 @@ const CWA_ORIGIN = 'https://www.cwa.gov.tw';
 
 export const WEATHER_PLACES = {
   taishan: { name: '泰山區', townId: '6501600', rainStation: 'C1AI60', latitude: 25.06, longitude: 121.42 },
+  wugu: { name: '五股區', townId: '6501500', rainStation: 'C0AI00', latitude: 25.0827, longitude: 121.4383 },
   luzhou: { name: '蘆洲區', townId: '6501400', rainStation: 'C0AD30', latitude: 25.086664, longitude: 121.465658 },
 };
 export const DEFAULT_WEATHER_PLACE = 'taishan';
