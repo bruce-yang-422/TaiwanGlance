@@ -171,6 +171,9 @@ node scripts/serve-local.mjs 8080
 > [!NOTE]
 > 若 VS Code Live Server 正佔用 `5501` 連接埠，請先停止 Live Server，再改用 `serve-local.mjs` 預覽。`serve-local.mjs` 僅監聽本機迴路位址 `127.0.0.1`，且只提供白名單內的網站檔案，不會暴露專案目錄下的 `.env` 或其他檔案。
 
+> [!WARNING]
+> Live Server 固定監聽所有網路介面（`host` 設定不會改變監聽範圍），同一網路的裝置可下載專案內的檔案，包含 `TaiwanGlance.env`；以 `.` 開頭的 `.env` 則會被拒絕。請勿把其他服務的金鑰放在 `TaiwanGlance.env`。本機開啟網頁時若偵測到這類伺服器，畫面上方會顯示提醒。
+
 ## 進階設定
 
 ### 本機環境變數（`TaiwanGlance.env` 與 `.env`）

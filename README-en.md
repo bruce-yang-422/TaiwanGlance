@@ -172,6 +172,9 @@ node scripts/serve-local.mjs 8080
 > [!NOTE]
 > If VS Code Live Server is running on port `5501`, stop it first and preview through `serve-local.mjs` instead. The server binds strictly to `127.0.0.1` and serves only allowlisted site assets so local `.env` files are never exposed.
 
+> [!WARNING]
+> Live Server always listens on every network interface (its `host` setting does not change this), so devices on the same network can download project files, including `TaiwanGlance.env`; the dot-prefixed `.env` is refused. Do not keep keys for other services in `TaiwanGlance.env`. The page shows a notice when it detects this kind of server locally.
+
 ## Configuration
 
 ### Local Environment Files (`TaiwanGlance.env` and `.env`)

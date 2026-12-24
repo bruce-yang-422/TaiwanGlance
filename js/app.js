@@ -49,6 +49,11 @@ function updateSources({ finance, news, energy, weather }) {
 }
 
 const localPreview = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+// Live Server 等靜態伺服器沒有金鑰代理，且可能對區域網路開放整個專案資料夾。
+if (localPreview) {
+  fetch('api/market-data', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    .then(response => { $('localServerNotice').hidden = response.ok; }, () => {});
+}
 let cache = null;
 let publishedEnergy; // 能源署等排程資料，FRED 停用時還原
 let lastRead = 0;
