@@ -651,6 +651,15 @@ svg text { font-size: 10px; fill: var(--muted); }
     grid-template: "institutions futures futures" 1fr "institutions international international" auto "thermo news news" auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
   }
   #thermoCard { align-self: start; }
+  /* 期貨佔兩欄時，報價表維持一欄寬，未平倉數據移到右側。 */
+  .dashboard:not(:has(#internationalList li)) #futuresCard {
+    display: grid; grid-template: "head head" auto "table chips" 1fr / minmax(0, 3fr) minmax(0, 2fr); column-gap: 28px;
+  }
+  .dashboard:not(:has(#internationalList li)) #futuresCard .card-head { grid-area: head; }
+  .dashboard:not(:has(#internationalList li)) #futuresTable { grid-area: table; }
+  .dashboard:not(:has(#internationalList li)) #chips {
+    grid-area: chips; grid-template-columns: minmax(0, 1fr); align-content: space-evenly; margin: 0; padding-left: 28px; border-left: 1px solid var(--border);
+  }
   .watch-groups { display: block; columns: 3; column-gap: var(--layout-gap); }
   .watch-column { display: contents; }
   .watch-group { break-inside: avoid; margin-bottom: var(--layout-gap); }
