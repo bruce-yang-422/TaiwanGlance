@@ -47,7 +47,7 @@
   </div>
 
   <article class="card guide" id="guideCard" aria-labelledby="guideTitle" hidden>
-    <div class="card-head"><div class="guide-heading"><h2 id="guideTitle">每日導讀</h2><span id="guideDate"></span></div><span id="guideMeta" class="muted"></span></div>
+    <div class="card-head"><div class="guide-heading"><h2 id="guideTitle">每日導讀</h2><span id="guideDate"></span></div><div class="panel-meta"><span id="guideMeta" class="muted"></span><button id="guideRerun" type="button" aria-label="重新產生 AI 導讀" title="重新產生 AI 導讀（會使用一次 AI 額度）"></button></div></div>
     <div id="guideHeadline" class="guide-headline"></div>
     <div id="guideReminder"></div>
     <div id="guideNight"></div>
@@ -217,34 +217,42 @@
 
 <dialog id="settingsDialog">
   <form method="dialog" id="settingsForm">
-    <h2>設定</h2>
+    <div class="settings-head">
+      <h2>設定</h2>
+      <div class="settings-tabs" id="settingsTabs" role="tablist" aria-label="設定分類">
+        <button type="button" role="tab" id="settingsTab-guide" aria-controls="settingsPanel-guide">AI 導讀</button>
+        <button type="button" role="tab" id="settingsTab-weather" aria-controls="settingsPanel-weather">氣象</button>
+        <button type="button" role="tab" id="settingsTab-market" aria-controls="settingsPanel-market">市場資料</button>
+        <button type="button" role="tab" id="settingsTab-backup" aria-controls="settingsPanel-backup">備份</button>
+      </div>
+    </div>
+    <div class="settings-body">
+    <section class="settings-panel" id="settingsPanel-guide" role="tabpanel" aria-labelledby="settingsTab-guide">
     <label class="guide-setting"><input name="guideEnabled" type="checkbox" role="switch" aria-controls="guideProviderSettings">啟用 AI 導讀</label>
+    <p class="muted">依當日市場、新聞與能源資料產生白話摘要，需要自備 AI 服務金鑰。</p>
     <fieldset id="guideProviderSettings" aria-label="AI 服務設定" hidden disabled>
       <p class="muted">選擇 AI 服務後會帶入適合每日導讀的省費模型。各服務的金鑰分開儲存在此瀏覽器。本機預覽優先使用環境檔的金鑰。</p>
       <label>AI 服務<select name="provider"></select></label>
-      <label>API 端點<input name="endpoint" type="url" spellcheck="false" autocomplete="off"></label>
+      <label id="endpointSetting">API 端點<input name="endpoint" type="url" spellcheck="false" autocomplete="off"></label>
       <label>API key<input name="apiKey" type="password" autocomplete="off"></label>
       <label id="modelPresetSetting">模型<select name="modelPreset" aria-describedby="modelInfo"></select></label>
       <p class="muted" id="modelInfo" hidden><span id="modelPrice"></span> <a id="modelPricing" target="_blank" rel="noopener">官方價格</a></p>
       <label id="modelIdSetting" hidden>自訂模型代號<input name="model" pattern="\S+" autocapitalize="none" spellcheck="false"></label>
       <label id="workspaceSetting" hidden>Claude Workspace ID（選填）<input name="workspaceId" placeholder="wrkspc_…" autocapitalize="none" spellcheck="false"></label>
     </fieldset>
-    <fieldset class="settings-section">
-      <legend>氣象</legend>
+    </section>
+    <section class="settings-panel" id="settingsPanel-weather" role="tabpanel" aria-labelledby="settingsTab-weather" hidden>
       <label>預設地區<select name="weatherPlace"></select></label>
       <label>中央氣象署（CWA）開放資料 API<input name="cwaApiKey" type="password" placeholder="CWA-…" autocomplete="off" spellcheck="false" aria-describedby="cwaHelp cwaStatus"></label>
       <p class="muted" id="cwaHelp">填入授權碼可讀取泰山與蘆洲的氣象署逐時預報。本機預覽優先採用由環境檔金鑰取得且仍有效的預報。<a href="https://opendata.cwa.gov.tw/" target="_blank" rel="noopener">申請授權碼</a></p>
       <p class="muted" id="cwaStatus" role="status"></p>
-    </fieldset>
-    <details class="settings-section" id="marketSettings">
-      <summary>市場資料 API</summary>
-      <p class="muted">各服務可分別啟用。本機預覽優先使用環境檔中的權杖。</p>
-      <p class="muted">富果提供關注清單的盤中成交快照。開啟頁面、每小時或按「讀取最新」查詢，每次最多 60 檔。</p>
+    </section>
+    <section class="settings-panel" id="settingsPanel-market" role="tabpanel" aria-labelledby="settingsTab-market" hidden>
+      <p class="muted">啟用後再填權杖。本機預覽優先使用環境檔中的權杖。</p>
       <div id="marketProviderSettings"></div>
-      <p class="muted">FRED 透過本機預覽取得資料。使用 FRED 模組即同意 <a href="https://fred.stlouisfed.org/legal/terms/" target="_blank" rel="noopener">FRED API 使用條款</a>。</p>
-    </details>
-    <details class="settings-section" id="backupSettings">
-      <summary>偏好設定備份</summary>
+      <p class="muted" id="fredTerms">僅限本機預覽。使用 FRED 模組即同意 <a href="https://fred.stlouisfed.org/legal/terms/" target="_blank" rel="noopener">FRED API 使用條款</a>。</p>
+    </section>
+    <section class="settings-panel" id="settingsPanel-backup" role="tabpanel" aria-labelledby="settingsTab-backup" hidden>
       <label class="guide-setting"><input name="includeApiKeys" type="checkbox">匯出時包含 API 金鑰</label>
       <p class="muted">備份包含偏好設定與關注清單。若勾選金鑰，檔案會以明文保存，請妥善保管。</p>
       <div class="backup-actions">
@@ -253,16 +261,36 @@
         <input id="settingsFile" type="file" accept=".json,application/json" hidden>
       </div>
       <p id="backupStatus" class="muted" role="status"></p>
-    </details>
-    <div class="dialog-actions">
-      <button value="cancel" formnovalidate>取消</button>
-      <button id="settingsSave" value="save">儲存</button>
+    </section>
+    </div>
+    <div class="settings-foot">
+      <p id="settingsNotice" class="settings-notice" role="status"></p>
+      <div class="dialog-actions" id="settingsActions">
+        <button id="settingsReset" class="settings-reset" type="button">清除重設</button>
+        <button id="settingsCancel" type="button">取消</button>
+        <button id="settingsSave" value="save">儲存</button>
+      </div>
+      <div id="resetConfirm" role="group" aria-labelledby="resetTitle" hidden>
+        <strong id="resetTitle">要清除哪些內容？</strong>
+        <p class="muted">「全部重設」會清除金鑰、偏好設定、AI 導讀快取，並還原預設關注清單。兩者都在按「儲存」後生效，不影響本機環境檔。</p>
+        <div class="dialog-actions">
+          <button id="resetBack" type="button">返回</button>
+          <button id="resetKeys" type="button">只清除金鑰</button>
+          <button id="resetAll" class="settings-reset" type="button">全部重設</button>
+        </div>
+      </div>
     </div>
   </form>
 </dialog>
 
 <footer id="sources" aria-labelledby="sourcesTitle">
   <h2 id="sourcesTitle">資料來源</h2>
+  <ul class="source-legend muted" aria-label="資料圖示說明">
+    <li><img src="icons/live.svg" alt="">瀏覽器直連，免權杖</li>
+    <li><img src="icons/scheduled.svg" alt="">隨網站排程更新</li>
+    <li><img src="icons/locked.svg" alt="">填入權杖可解鎖</li>
+    <li><img src="icons/api-key.svg" alt="">已使用授權 API</li>
+  </ul>
   <div class="source-groups muted">
     <section>
       <h3>市場與匯率</h3>

@@ -18,6 +18,16 @@ export function apiSourceBadge(source, detail = '資料', { fromEnvFile = false 
   return `<span class="api-source-label">${api}<span class="api-source-badge api-source-env" role="img" aria-label="${envLabel}" title="${envLabel}"><img src="icons/env-file.svg" alt=""></span></span>`;
 }
 
+const statusBadge = (icon, label) =>
+  `<span class="api-source-badge status-${icon}" role="img" aria-label="${esc(label)}" title="${esc(label)}"><img src="icons/${icon}.svg" alt=""></span>`;
+export const liveBadge = source => statusBadge('live', `由瀏覽器直接向 ${source} 取得，免權杖`);
+export const scheduledBadge = (detail = '此來源') => statusBadge('scheduled', `${detail}不開放瀏覽器直連，隨網站排程更新，填入權杖也不會更快`);
+// target 對應設定對話框中的權杖欄位。
+export const unlockButton = (target, text, source) => {
+  const label = esc(`${text}：填入 ${source} 權杖即可解鎖，開啟設定`);
+  return `<button type="button" class="unlock-button" data-unlock="${esc(target)}" aria-label="${label}" title="${label}"><img src="icons/locked.svg" alt="">${esc(text)}</button>`;
+};
+
 export function marketDirectionIcon(change) {
   const direction = cls(change);
   return direction ? `<img class="trend-icon" src="icons/trend-${direction}.svg" alt=""> ` : '';

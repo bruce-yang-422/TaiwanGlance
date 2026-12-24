@@ -47,6 +47,7 @@ export const WATCH_GROUPS = [
 
 export const DEFAULT_WATCH_CODES = WATCH_GROUPS.flatMap(({ symbols }) => symbols.map(([code]) => code));
 const defaultGroups = Object.fromEntries(WATCH_GROUPS.map(({ id, symbols }) => [id, symbols.map(([code]) => code)]));
+export const defaultWatch = () => structuredClone(defaultGroups);
 const normalizeCodes = codes => Array.isArray(codes)
   ? [...new Set(codes.filter(code => typeof code === 'string' && /^[0-9A-Z]{1,6}$/.test(code)))] : [];
 
@@ -80,7 +81,7 @@ export function loadWatch() {
       ]));
     }
   } catch { /* 本機設定不可用時採用預設清單。 */ }
-  return structuredClone(defaultGroups);
+  return defaultWatch();
 }
 
 export const saveWatch = watch => localStorage.setItem('tg-watch', JSON.stringify(watch));

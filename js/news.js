@@ -1,4 +1,4 @@
-import { esc } from './util.js';
+import { esc, scheduledBadge } from './util.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
 
 const watchNames = new Map(WATCH_GROUPS.flatMap(group => group.symbols));
@@ -36,7 +36,7 @@ export function renderNews(news, els, finance = {}) {
   const categories = news.categories || {};
   const cats = ['焦點', '政治', '國際', '社會', '產經'].filter(c => categories[c]?.length);
   const update = taipeiTime(news.fetchedAt);
-  els.newsMeta.textContent = update ? `更新 ${update}` : '';
+  els.newsMeta.innerHTML = `${update ? `更新 ${update}` : ''} ${scheduledBadge('新聞 RSS ')}`;
   const selected = els.newsTabs.querySelector('[aria-pressed="true"]')?.dataset.cat;
   const symbols = watchedTerms(finance);
   let current = cats.includes(selected) ? selected : cats[0];

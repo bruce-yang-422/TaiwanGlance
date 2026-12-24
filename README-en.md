@@ -120,6 +120,7 @@ TaiwanGlance/
 │   ├── cwa-weather.mjs               # District definitions, CWA OpenData hourly & rainfall clients
 │   ├── preferences.mjs               # Settings persistence, schema validation, JSON import/export
 │   ├── watchlist.mjs                 # Default watchlist groups and localStorage helpers
+│   ├── open-data.mjs                 # Keyless browser-direct sources: Open-Meteo, USGS, TWSE index fallback
 │   ├── market-time.js                # Trading-day helpers and data-age badges
 │   └── util.js                       # Number formatting, API source badges, SVG charts
 ├── scripts/
@@ -261,7 +262,7 @@ The workflow requires only `contents: read` and never commits fetched data back 
 | Futures quotes (TX/TE/TF), foreign futures OI, put/call ratio | Taiwan Futures Exchange (TAIFEX) OpenAPI & web reports |
 | Intraday snapshot (local mode) | TWSE MIS; falls back to Yahoo Finance (~15–20 min delayed) |
 | USD/TWD exchange rate | ExchangeRate-API (local), Central Bank of the ROC (Pages) |
-| International crude oil | Energy Administration, MOEA (data.gov.tw dataset 6029) |
+| International crude oil | Energy Administration, MOEA (daily price query, with the government open-data CSV as a fallback) |
 | Commodity futures (local mode) | Yahoo Finance daily futures charts |
 | Retail fuel prices & power reserve margin | CPC Corporation & Taipower open data |
 | News | Central News Agency (CNA) RSS, PTS News (local mode) |

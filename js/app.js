@@ -5,15 +5,16 @@ import { renderObservedRain, renderWeather, taipeiStamp } from './weather.js';
 import { GUIDE_CACHE_KEY, cancelGuide, isIntraday, renderGuide, renderGuideComparison, renderGuideContext, renderSavedGuide } from './guide.js';
 import { AI_PROVIDERS } from './ai-providers.mjs';
 import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES, cwaTownUrl, loadCwaHourly, validCwaKey } from './cwa-weather.mjs';
-import { SETTINGS_KEY, exportPreferences, importPreferences, loadSettings, saveSettings } from './preferences.mjs';
-import { marketReadings, readMarketSettings, refreshMarketData, showMarketSettings } from './market-data.js';
+import { SETTINGS_KEY, defaultSettings, exportPreferences, importPreferences, loadSettings, saveSettings } from './preferences.mjs';
+import { applyOpenWeather, loadLatestTaiex, loadOpenWeather } from './open-data.mjs';
+import { clearMarketKeys, focusMarketSetting, marketReadings, readMarketSettings, refreshMarketData, showMarketSettings } from './market-data.js';
 import { readDashboardData, setupPwa } from './pwa.js';
 import { esc, taipeiNow } from './util.js';
-import { loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
+import { defaultWatch, loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
 const $ = id => document.getElementById(id);
 const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight','guideReminder','guideBody','guideHeadline',
-  'guideComparison','guideComparisonMeta','guideGroups','guideGroupSummary','marketRow','institutionsMeta','institutions',
+  'guideRerun','guideComparison','guideComparisonMeta','guideGroups','guideGroupSummary','marketRow','institutionsMeta','institutions',
   'marketOverviewNote','internationalCard','internationalMeta','internationalList','internationalNote','fredNotice','thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyHighlight','energyAi','energyAiMeta','energyAiBody',
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','newsMore','newsMoreCount','newsMoreList','weatherMeta','weatherNow','weatherOutlook',
   'hourlyChart','weatherRain','weatherObservedRain','weekCards','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
@@ -51,7 +52,7 @@ function updateSources({ finance, news, energy, weather }) {
     pts: Object.values(news.categories ?? {}).some(items => items.some(item => item.source === '公視')),
     cwa: weather.source === '中央氣象署' || (!weather.source && Boolean(weather.cwaTownUrl)),
     'cwa-api': weather.forecast?.hourly?.source === 'cwa-opendata',
-    'open-meteo-weather': weather.source === 'Open-Meteo',
+    'open-meteo-weather': weather.source === 'Open-Meteo' || Boolean(weather.live?.current || weather.live?.hourly || weather.live?.daily),
   };
   for (const item of optionalSources) item.hidden = !visible[item.dataset.source];
 }
@@ -124,11 +125,13 @@ async function refreshRainObservations() {
   } catch { /* 保留已顯示的測站或鄉鎮觀測。 */ }
 }
 
-function paintWeather({ weatherPlace }, entry) {
+function paintWeather({ weatherPlace, cwaApiKey }, entry) {
   const place = WEATHER_PLACES[weatherPlace];
   const base = weatherSnapshot(weatherPlace);
-  const weather = { fetchedAt: cache.weather.fetchedAt, earthquakes: cache.weather.earthquakes, ...base, placeName: `新北市${place.name}`, cwaTownUrl: cwaTownUrl(place) };
+  let weather = { fetchedAt: cache.weather.fetchedAt, earthquakes: cache.weather.earthquakes, ...base, placeName: `新北市${place.name}`, cwaTownUrl: cwaTownUrl(place) };
   if (entry?.hourly) weather.forecast = { ...weather.forecast, hourly: entry.hourly };
+  weather = applyOpenWeather(weather, openWeather.get(weatherPlace), taipeiStamp());
+  weather.cwaLocked = !cwaApiKey && weather.forecast?.hourly?.source !== 'cwa-opendata';
   $('weatherTitle').textContent = `氣象環境・${place.name}`;
   $('cwaSource').href = weather.cwaTownUrl;
   $('cwaSource').textContent = `中央氣象署${place.name}預報`;
@@ -140,8 +143,38 @@ function paintWeather({ weatherPlace }, entry) {
   updateSources({ ...cache, weather });
 }
 
+const openWeather = new Map();
+async function refreshOpenWeather(weatherPlace, force) {
+  if (!navigator.onLine) return;
+  const result = await loadOpenWeather(WEATHER_PLACES[weatherPlace], force);
+  const previous = openWeather.get(weatherPlace);
+  if (previous && Object.keys(result).every(key => result[key] === previous[key])) return;
+  // 單一來源失敗時沿用這次瀏覽已取得的結果。
+  openWeather.set(weatherPlace, {
+    forecast: result.forecast ?? previous?.forecast,
+    aqi: result.aqi ?? previous?.aqi, earthquakes: result.earthquakes ?? previous?.earthquakes,
+  });
+  const settings = loadSettings();
+  if (cache && settings.weatherPlace === weatherPlace) paintWeather(settings, cwaForecasts.get(weatherPlace));
+}
+
+async function refreshLatestTaiex(force) {
+  if (!navigator.onLine) return;
+  const snapshot = cache;
+  const history = await loadLatestTaiex(snapshot.finance.taiexHistory, force);
+  if (!history || snapshot !== cache) return;
+  snapshot.finance.taiexHistory = history;
+  snapshot.finance.liveTaiex = true;
+  renderFinance(snapshot.finance, els);
+  paintWatch(snapshot.finance);
+  const settings = loadSettings();
+  paintWeather(settings, cwaForecasts.get(settings.weatherPlace));
+  if (guideEnabled) renderGuideContext(snapshot, els);
+}
+
 function updateWeather(settings = loadSettings(), force = false) {
   if (!cache) return;
+  refreshOpenWeather(settings.weatherPlace, force);
   const { cwaApiKey, weatherPlace } = settings;
   if (activeCwaKey !== cwaApiKey) {
     for (const entry of cwaForecasts.values()) entry.controller?.abort();
@@ -198,6 +231,10 @@ function updateGuideIfRequested() {
   renderGuide(cache, els);
 }
 
+els.guideRerun.onclick = () => {
+  if (cache && navigator.onLine) renderGuide(cache, els, { force: true });
+};
+
 function syncGuideSettings(enabled, requestGuide = true) {
   if (enabled === guideEnabled) return;
   guideEnabled = enabled;
@@ -250,7 +287,8 @@ async function refresh(force = false) {
     updateWeather(loadSettings(), force);
     refreshRainObservations();
     if (guideEnabled) renderGuideContext(cache, els);
-    updateGuideIfRequested();
+    // 導讀等直連的加權指數回來再產生，避免以前一日收盤為基準。
+    refreshLatestTaiex(force).finally(updateGuideIfRequested);
     lastRead = Date.now();
   } catch {
     readFailed = true;
@@ -328,6 +366,46 @@ fields.provider.replaceChildren(...Object.entries(AI_PROVIDERS).map(([id, config
   new Option('自訂（OpenAI 相容）', 'custom'));
 let settingsDraft;
 let watchDraft;
+let clearGuideCache = false;
+
+const settingsTabs = [...$('settingsTabs').children];
+const settingsNotice = $('settingsNotice');
+function showSettingsPanel(name) {
+  for (const tab of settingsTabs) {
+    const selected = tab.id === `settingsTab-${name}`;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    $(tab.getAttribute('aria-controls')).hidden = !selected;
+  }
+  settingsForm.querySelector('.settings-body').scrollTop = 0;
+}
+$('settingsTabs').onclick = event => {
+  const tab = event.target.closest('[role="tab"]');
+  if (tab) showSettingsPanel(tab.id.split('-')[1]);
+};
+$('settingsTabs').onkeydown = event => {
+  const index = settingsTabs.indexOf(event.target);
+  const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: settingsTabs.length - 1 }[event.key];
+  if (index < 0 || next === undefined) return;
+  event.preventDefault();
+  const tab = settingsTabs.at(next % settingsTabs.length);
+  showSettingsPanel(tab.id.split('-')[1]);
+  tab.focus();
+};
+// 驗證失敗的欄位可能在其他分頁，先切過去瀏覽器才能聚焦並顯示訊息。
+let invalidShown = false;
+settingsForm.addEventListener('invalid', event => {
+  const panel = event.target.closest('.settings-panel');
+  if (invalidShown || !panel) return;
+  invalidShown = true;
+  setTimeout(() => { invalidShown = false; });
+  if (panel.hidden) showSettingsPanel(panel.id.split('-')[1]);
+}, true);
+
+function showResetConfirm(open) {
+  $('resetConfirm').hidden = !open;
+  $('settingsActions').hidden = open;
+}
 function updateGuideSetting() {
   guideProviderSettings.hidden = !fields.guideEnabled.checked;
   guideProviderSettings.disabled = !fields.guideEnabled.checked;
@@ -352,6 +430,7 @@ function showProviderSettings(provider) {
   const profile = settingsDraft.profiles[provider] ?? {};
   fields.provider.value = provider;
   fields.endpoint.value = config?.endpoint ?? profile.endpoint ?? '';
+  $('endpointSetting').hidden = Boolean(config);
   fields.endpoint.readOnly = Boolean(config);
   fields.endpoint.required = !config;
   fields.endpoint.placeholder = config ? '' : 'https://…/v1/chat/completions';
@@ -398,14 +477,52 @@ function readSettingsDraft() {
   return fields.cwaApiKey.reportValidity() && readMarketSettings(settingsDraft);
 }
 
-$('settingsBtn').onclick = () => {
+function openSettings(panel = 'guide') {
   settingsDraft = loadSettings();
   watchDraft = null;
   fields.includeApiKeys.checked = false;
   backupStatus.textContent = '';
+  settingsNotice.textContent = '';
+  clearGuideCache = false;
+  showResetConfirm(false);
   showSettings();
+  showSettingsPanel(panel);
   dialog.showModal();
+}
+$('settingsBtn').onclick = () => openSettings();
+$('settingsCancel').onclick = () => dialog.close();
+$('settingsReset').onclick = () => { showResetConfirm(true); $('resetBack').focus(); };
+$('resetBack').onclick = () => { showResetConfirm(false); $('settingsReset').focus(); };
+// 清除只套用到草稿，按「儲存」才寫入，按「取消」可完整保留原設定。
+function finishReset(message) {
+  showSettings();
+  showResetConfirm(false);
+  settingsNotice.textContent = message;
+  $('settingsSave').focus();
+}
+$('resetKeys').onclick = () => {
+  fields.apiKey.value = '';
+  fields.cwaApiKey.value = '';
+  clearMarketKeys();
+  readSettingsDraft();
+  for (const profile of Object.values(settingsDraft.profiles)) if (profile) profile.apiKey = '';
+  finishReset('金鑰已清空，按「儲存」後生效。');
 };
+$('resetAll').onclick = () => {
+  settingsDraft = defaultSettings();
+  watchDraft = defaultWatch();
+  clearGuideCache = true;
+  finishReset('已還原預設值，按「儲存」後生效。');
+};
+document.addEventListener('click', event => {
+  const target = event.target.closest('[data-unlock]')?.dataset.unlock;
+  if (!target) return;
+  openSettings(target === 'cwa' ? 'weather' : 'market');
+  if (target === 'cwa') {
+    fields.cwaApiKey.focus();
+    fields.cwaApiKey.scrollIntoView({ block: 'center' });
+  } else focusMarketSetting(target);
+});
 fields.provider.onchange = () => {
   saveDraftProfile();
   settingsDraft.provider = fields.provider.value;
@@ -439,6 +556,8 @@ settingsFile.onchange = async () => {
     const imported = importPreferences(input, loadSettings());
     settingsDraft = imported.settings;
     watchDraft = imported.watch;
+    clearGuideCache = false;
+    settingsNotice.textContent = '';
     showSettings();
     backupStatus.textContent = settingsDraft.provider === 'custom'
       ? '已讀取備份，請核對自訂 API 端點，按「儲存」後套用。' : '已讀取備份，按「儲存」後套用。';
@@ -448,7 +567,6 @@ settingsFile.onchange = async () => {
 };
 
 settingsForm.onsubmit = event => {
-  if (event.submitter?.value === 'cancel') return;
   if (!readSettingsDraft()) {
     event.preventDefault();
     return;
@@ -456,6 +574,8 @@ settingsForm.onsubmit = event => {
   if (watchDraft) updateWatch(watchDraft);
   saveSettings(settingsDraft);
   updateWeather(settingsDraft);
+  updateMarketView('fugle');
+  updateMarketView('finnhub');
   if (navigator.onLine) {
     refreshMarketData(settingsDraft, updateMarketView);
     if (settingsDraft.guideEnabled && guideEnabled && cache && !usingSnapshots && !readFailed) {
@@ -463,6 +583,7 @@ settingsForm.onsubmit = event => {
     }
   }
   syncGuideSettings(settingsDraft.guideEnabled);
+  if (clearGuideCache) localStorage.removeItem(GUIDE_CACHE_KEY);
 };
 
 const weekday = '日一二三四五六';
@@ -522,6 +643,7 @@ setupPwa();
 showConnectionStatus();
 updateClock();
 syncGuideSettings(loadSettings().guideEnabled);
+updateMarketView('finnhub');
 refresh();
 setInterval(updateClock, 60_000);
 setInterval(() => refresh(), 60 * 60 * 1000); // 每小時更新，不做高頻輪詢

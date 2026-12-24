@@ -160,6 +160,24 @@ details[open] > summary::before { transform: rotate(90deg); }
 .api-source-badge img { width: 15px; height: 15px; }
 .api-source-label { display: inline-flex; align-items: center; gap: 4px; }
 .api-source-env { background: color-mix(in srgb, var(--api-source) 12%, var(--card)); }
+.status-scheduled { background: none; }
+.status-live { background: color-mix(in srgb, #35cdb5 13%, var(--card)); }
+.unlock-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px 2px 6px;
+  border-style: dashed;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.unlock-button:hover { color: var(--text); }
+.unlock-button img { width: 15px; height: 15px; }
+#weatherRain .unlock-button { margin-top: 6px; }
+.source-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 10px; padding: 0; list-style: none; }
+.source-legend li { display: inline-flex; align-items: center; gap: 5px; }
+.source-legend img { width: 15px; height: 15px; }
 .trend-icon { display: inline-block; width: .72em; height: .72em; vertical-align: .025em; }
 .muted { color: var(--muted); font-size: 12px; }
 .up { color: var(--up); }
@@ -333,8 +351,14 @@ mark { padding: 0 3px; border-radius: 3px; background: var(--hl); color: var(--t
 .watch-row .price > div { text-align: right; }
 .watch-change { font-size: 12px; }
 .watch-row button { flex: none; white-space: nowrap; font-size: 12px; padding: 3px 7px; }
-#watchEdit { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; }
-#watchEdit::before { content: ''; width: 18px; height: 18px; background: currentColor; mask: url('../icons/edit.svg') center / contain no-repeat; }
+#watchEdit, #guideRerun { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; }
+#watchEdit::before, #guideRerun::before { content: ''; width: 18px; height: 18px; background: currentColor; mask: url('../icons/edit.svg') center / contain no-repeat; }
+#guideRerun::before { mask-image: url('../icons/refresh.svg'); }
+#guideRerun[aria-busy="true"] { cursor: progress; opacity: .6; }
+@media (prefers-reduced-motion: no-preference) {
+  #guideRerun[aria-busy="true"]::before { animation: guide-spin 1s linear infinite; }
+}
+@keyframes guide-spin { to { transform: rotate(1turn); } }
 #watchEdit[aria-expanded="true"] { border-color: var(--accent); }
 #watchEdit[aria-expanded="true"]::before { mask-image: url('../icons/check.svg'); }
 .watch-add[hidden], .watch-add[hidden] + .watch-groups [data-remove] { display: none; }
@@ -536,11 +560,26 @@ dialog label[hidden] { display: none; }
 dialog .guide-setting { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .guide-setting input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 #guideProviderSettings { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
-.settings-section { margin: 14px 0 0; padding: 8px 0 0; border: 0; border-top: 1px solid var(--border); min-inline-size: 0; }
-.settings-section legend, .settings-section summary { font-weight: 650; }
-.settings-section summary { cursor: pointer; }
-.settings-section p { margin: 5px 0 0; }
-.settings-section p:empty { display: none; }
+#settingsDialog { max-width: 480px; padding: 0; overflow: hidden; }
+#settingsForm { display: flex; flex-direction: column; max-height: min(680px, calc(100dvh - 40px)); }
+.settings-head { padding: 16px 20px 0; border-bottom: 1px solid var(--border); }
+.settings-head h2 { margin: 0 0 8px; font-size: 18px; }
+.settings-tabs { display: flex; gap: 2px; }
+.settings-tabs button { flex: 1; padding: 7px 4px; border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; background: none; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.settings-tabs button:hover { color: var(--text); }
+.settings-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); font-weight: 650; }
+.settings-body { flex: 1 1 auto; min-height: min(330px, 45dvh); overflow-y: auto; padding: 8px 20px 16px; }
+.settings-panel p { margin: 5px 0 0; }
+.settings-panel p:empty, .settings-notice:empty { display: none; }
+.provider-card { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; }
+.provider-card .guide-setting { margin: 0; font-weight: 650; }
+.settings-foot { padding: 12px 20px; border-top: 1px solid var(--border); }
+.settings-foot .dialog-actions { margin: 0; }
+.settings-foot [hidden] { display: none; }
+.settings-foot p { margin: 4px 0 10px; }
+.settings-notice { color: var(--accent); font-size: 13px; }
+.settings-reset { border-color: color-mix(in srgb, var(--up) 55%, var(--border)); color: var(--up); }
+#settingsActions .settings-reset { margin-inline-end: auto; }
 .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .weather-places { margin: 0; gap: 4px; }
 .weather-places button { padding: 3px 9px; font-size: 13px; }

@@ -270,36 +270,43 @@ export function buildGuidePrompt(facts, intraday) {
     `資料：${summary}`;
 }
 
-function showCooldown(els) {
-  if (renderSavedGuide(els)) return;
+function showCooldown(els, force) {
+  if (renderSavedGuide(els)) {
+    if (force) els.guideMeta.append('・另一個分頁正在更新');
+    return;
+  }
   els.guideMeta.textContent = '';
   els.guideBody.textContent = '10 分鐘內已嘗試更新導讀，請稍後再開啟。';
 }
 
-export async function renderGuide(data, els, { onlyIfEmpty = false } = {}) {
+export async function renderGuide(data, els, { onlyIfEmpty = false, force = false } = {}) {
   const settings = loadSettings();
   if (!settings.guideEnabled || (pendingGuide && !pendingGuide.signal.aborted)) return;
   const controller = new AbortController();
   pendingGuide = controller;
+  els.guideRerun.setAttribute('aria-busy', 'true');
   const { signal } = controller;
-  const generate = () => generateGuide(data, els, settings, onlyIfEmpty, signal);
+  const generate = () => generateGuide(data, els, settings, { onlyIfEmpty, force }, signal);
   try {
     if (navigator.locks) {
       await navigator.locks.request(GUIDE_CACHE_KEY, { ifAvailable: true }, lock => {
-        if (!signal.aborted) return lock ? generate() : showCooldown(els);
+        if (!signal.aborted) return lock ? generate() : showCooldown(els, force);
       });
     } else {
       await generate();
     }
   } finally {
     if (pendingGuide === controller) pendingGuide = null;
+    els.guideRerun.setAttribute('aria-busy', String(Boolean(pendingGuide)));
   }
 }
 
-async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, signal) {
+async function generateGuide(data, els, { provider, profiles }, { onlyIfEmpty, force }, signal) {
   const cached = readGuideCache();
   if (onlyIfEmpty && cached.result) return;
-  if (Date.now() - cached.attemptedAt < guideCooldown) {
+  // 使用者主動重跑時略過冷卻時間，先還原標題列以清掉上次的狀態文字。
+  if (force) renderSavedGuide(els);
+  if (!force && Date.now() - cached.attemptedAt < guideCooldown) {
     showCooldown(els);
     return;
   }
@@ -319,7 +326,10 @@ async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, sig
   }
   if (signal.aborted || !loadSettings().guideEnabled) return;
   if (!apiKey && !local) {
-    if (renderSavedGuide(els)) return;
+    if (renderSavedGuide(els)) {
+      if (force) els.guideMeta.append('・請到「設定」填入 API key');
+      return;
+    }
     els.guideBody.innerHTML = '<p class="muted">請到「設定」填入 API key。本機預覽也能使用環境變數檔的金鑰。</p>';
     return;
   }
@@ -330,7 +340,7 @@ async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, sig
       : guideRequest(provider, { apiKey, endpoint, model, prompt, workspaceId, browser: true });
     // 各分頁共用請求時間。關頁中斷或 API 失敗也計入冷卻時間。
     const previous = readGuideCache();
-    if (Date.now() - previous.attemptedAt < guideCooldown) {
+    if (!force && Date.now() - previous.attemptedAt < guideCooldown) {
       showCooldown(els);
       return;
     }
@@ -364,7 +374,7 @@ async function generateGuide(data, els, { provider, profiles }, onlyIfEmpty, sig
   } catch (e) {
     if (signal.aborted || !loadSettings().guideEnabled) return;
     if (renderSavedGuide(els)) {
-      els.guideMeta.append('・本次更新失敗');
+      els.guideMeta.append(`・本次更新失敗（${e.message}）`);
       return;
     }
     const hint = local ? '請確認本機環境變數檔的金鑰與模型權限。' :

@@ -7,6 +7,7 @@ import { loadCwaWeather } from './cwa-weather.mjs';
 import { loadLocalEnv } from './local-env.mjs';
 import { DEFAULT_WATCH_CODES } from '../js/watchlist.mjs';
 import { WEATHER_PLACES } from '../js/cwa-weather.mjs';
+import { EARTHQUAKE_URL, airQualityUrl, taiwanEarthquakes } from '../js/open-data.mjs';
 import { num, parseStockCloseReport, parseBreadthReport, parseMarginReport, parseTaifexFutures, parseTaifexForeign, parseTaifexPutCall } from './market-reports.mjs';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (TaiwanGlance data fetcher)' };
@@ -384,12 +385,36 @@ async function energy() {
   const out = { fetchedAt: now.toISOString(), errors: [] };
   const step = async (name, fn) => { try { out[name] = await fn(); } catch (e) { out.errors.push(`${name}: ${e.message}`); } };
   await step('crude', async () => { // 能源署國際原油價格（近 30 天三線）
-    const csv = await get('https://www2.moeaea.gov.tw/oil111/csv/GlobalOilOpenData.csv', 'text');
+    const base = 'https://www2.moeaea.gov.tw/oil111';
+    const summarize = rows => last30Days(rows.filter(({ date, wti, dubai, brent }) =>
+      /^\d{8}$/.test(date) && [wti, dubai, brent].some(Number.isFinite)), row => isoDate(row.date));
+    try {
+      const start = new Date(taipei);
+      start.setDate(start.getDate() - 44);
+      const queryDate = day => isoDate(ymd(day)).replaceAll('-', '/');
+      const response = await fetch(`${base}/CrudeOil/GetRangePrice`, {
+        method: 'POST', headers: UA, signal: AbortSignal.timeout(10_000),
+        body: new URLSearchParams({ unit: 'day', start: queryDate(start), end: queryDate(taipei) }),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const report = await response.json();
+      if (report.res !== '01' || !Array.isArray(report.data?.crudeoil)) throw new Error('查無國際原油日價');
+      const rows = summarize(report.data.crudeoil.map(({ SurDate, WestT, Dubit, Burant }) => ({
+        date: String(SurDate).replaceAll('/', ''), wti: num(WestT), dubai: num(Dubit), brent: num(Burant),
+      })));
+      if (!rows.length) throw new Error('查無有效的國際原油日價');
+      return rows;
+    } catch (e) { out.errors.push(`crude (能源署日價): ${e.message}`); }
+
+    const csv = await get(`${base}/csv/GlobalOilOpenData.csv`, 'text');
     const rows = csv.trim().split('\n').slice(1).map(l => {
       const [date, wti, dubai, brent] = l.split(',');
       return { date, wti: num(wti), dubai: num(dubai), brent: num(brent) };
     });
-    return last30Days(rows, row => isoDate(row.date));
+    return summarize(rows);
   });
   const symbols = { gold: 'GC=F', copper: 'HG=F', natgas: 'NG=F', wheat: 'ZW=F', soybean: 'ZS=F', corn: 'ZC=F' };
   out.commodities = {};
@@ -420,17 +445,8 @@ async function energy() {
   return out;
 }
 
-async function earthquakes() {
-  // USGS 過去一週公開快訊，擷取台灣本島及周邊海域範圍內的地震。
-  const feed = await get('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson');
-  const events = feed.features.filter(({ properties, geometry }) => {
-    const [longitude, latitude] = geometry?.coordinates ?? [];
-    return properties?.type === 'earthquake' && properties.mag >= 3.5 &&
-      longitude >= 118 && longitude <= 124 && latitude >= 21 && latitude <= 26.5;
-  });
-  const event = events.sort((a, b) => b.properties.time - a.properties.time)[0];
-  return { count: events.length, latest: event && { id: event.id, time: event.properties.time, magnitude: event.properties.mag } };
-}
+// USGS 過去一週公開快訊。
+const earthquakes = async () => taiwanEarthquakes(await get(EARTHQUAKE_URL));
 
 async function weather() {
   const sharedSources = new Map();
@@ -439,10 +455,9 @@ async function weather() {
     return sharedSources.get(url);
   };
   async function district(place) {
-    const { latitude, longitude } = place;
     const [forecast, air] = await Promise.all([
       loadCwaWeather(sharedGet, now, forPages ? undefined : process.env.CWA_API_KEY?.trim(), place),
-      get(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}&hourly=us_aqi,pm2_5,pm10&timezone=Asia%2FTaipei`)
+      get(airQualityUrl(place))
         .then(aqi => ({ aqi }), error => ({ error })),
     ]);
     if (cwaFromEnvFile && forecast.forecast.hourly?.source === 'cwa-opendata') {

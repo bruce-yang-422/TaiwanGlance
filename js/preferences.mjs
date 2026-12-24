@@ -7,8 +7,12 @@ export const SETTINGS_KEY = 'tg-settings';
 const PROVIDERS = [...Object.keys(AI_PROVIDERS), 'custom'];
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+export const defaultSettings = () => ({
+  guideEnabled: false, provider: DEFAULT_AI_PROVIDER, profiles: {}, weatherPlace: DEFAULT_WEATHER_PLACE, cwaApiKey: '', marketProviders: {},
+});
+
 export function loadSettings() {
-  const defaults = { guideEnabled: false, provider: DEFAULT_AI_PROVIDER, profiles: {}, weatherPlace: DEFAULT_WEATHER_PLACE, cwaApiKey: '', marketProviders: {} };
+  const defaults = defaultSettings();
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
     if (!isRecord(saved)) return defaults;

@@ -1,4 +1,4 @@
-import { apiSourceBadge, fmt, signed, cls, esc, lineChart, sparkline, marketDirectionIcon } from './util.js';
+import { apiSourceBadge, liveBadge, scheduledBadge, unlockButton, fmt, signed, cls, esc, lineChart, sparkline, marketDirectionIcon } from './util.js';
 import { currentWeather, weatherSymbol } from './weather.js';
 import { dataAgeBadge, latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
@@ -62,7 +62,7 @@ export function renderOverview({ finance: f, energy, weather }, els) {
   ].filter(Boolean).join('・');
   const weatherBadge = current.fromCwaApi ? apiSourceBadge('中央氣象署 CWA', '預報氣溫', { fromEnvFile: current.fromEnvFile }) : '';
   els.marketRow.innerHTML = [
-    stat(`加權指數 ${marketDateBadge(taiex?.date, cashDay)}`, fmt(taiex?.close, 0), changeHtml(taiex?.change, taiex?.close - taiex?.change, 0)),
+    stat(`加權指數 ${marketDateBadge(taiex?.date, cashDay)}${f.liveTaiex ? ` ${liveBadge('臺灣證券交易所')}` : ''}`, fmt(taiex?.close, 0), changeHtml(taiex?.change, taiex?.close - taiex?.change, 0)),
     stat(`櫃買指數 ${marketDateBadge(tpex?.date, cashDay)}`, fmt(tpex?.close),
       [changeHtml(tpex?.change, tpex?.close - tpex?.change), f.retainedFrom?.tpexHistory && '沿用前次資料'].filter(Boolean).join('・')),
     stat(`台指期${f.futures?.night ? '夜盤' : '日盤'} ${marketDateBadge(futures?.date, cashDay, { prefix: f.futures?.night ? '歸屬日 ' : '' })}`, fmt(futures?.last, 0),
@@ -82,7 +82,7 @@ export function renderOverview({ finance: f, energy, weather }, els) {
   ].filter(Boolean).join('');
 }
 
-export function renderInternational({ finnhub, fred, updatedAt, fromEnvFile = {} }, els) {
+export function renderInternational({ finnhub, fred, updatedAt, fromEnvFile = {}, locked = {} }, els) {
   const quotes = Object.entries(MARKET_PROVIDERS.finnhub.series).flatMap(([symbol, label]) => {
     const quote = finnhub?.[symbol];
     if (!quote) return [];
@@ -107,10 +107,12 @@ export function renderInternational({ finnhub, fred, updatedAt, fromEnvFile = {}
     quotes.length && `Finnhub ${apiSourceBadge('Finnhub', '報價', { fromEnvFile: fromEnvFile.finnhub })}`,
     rates.length && `FRED ${apiSourceBadge('FRED', '資料', { fromEnvFile: fromEnvFile.fred })}`,
   ].filter(Boolean);
-  els.internationalCard.hidden = !sources.length;
+  const unlock = !quotes.length && locked.finnhub && unlockButton('finnhub', '解鎖美股報價', 'Finnhub');
+  els.internationalCard.hidden = !sources.length && !unlock;
   els.internationalList.innerHTML = [...quotes, ...rates].join('');
-  els.internationalMeta.innerHTML = [...sources, updatedAt && updateLabel(updatedAt)].filter(Boolean).join('・');
+  els.internationalMeta.innerHTML = [...sources, updatedAt && updateLabel(updatedAt)].filter(Boolean).join('・') + (unlock ? ` ${unlock}` : '');
   els.internationalNote.textContent = [
+    unlock && '可查看台積電 ADR、NVIDIA 與費半 ETF。',
     quotes.length && '美股報價可搭配關注清單的「外銷與 AI 引擎」觀察。',
     rates.length && '美債殖利率與廣義美元指數以 FRED 觀測日為準，公布日期可能較晚。',
   ].filter(Boolean).join(' ');
@@ -151,7 +153,7 @@ export function renderFinance(f, els) {
     <div class="breadth-key muted"><span>上漲 ${fmt(breadthRatio * 100, 0)}%</span>
       <span>${sessionDate(breadthDate, '收盤 ')}</span><span>下跌 ${fmt((1 - breadthRatio) * 100, 0)}%</span></div>`;
   const fetchedAt = formatUpdate(f.fetchedAt);
-  els.thermoMeta.textContent = fetchedAt ? `抓取 ${fetchedAt}` : '';
+  els.thermoMeta.innerHTML = `${fetchedAt ? `抓取 ${fetchedAt}` : ''} ${scheduledBadge('市場統計')}`;
   els.thermometer.innerHTML = [
     stat(`${f.stockBreadth ? '漲跌家數（上市股票）' : '漲跌家數'} ${sessionDate(breadthDate)}`, `<span class="${cls((b.up ?? 0) - (b.down ?? 0))}">${fmt(b.up, 0)} 漲 / ${fmt(b.down, 0)} 跌</span>`, breadthNote),
     stat('漲停／跌停家數', `${fmt(b.limitUp, 0)} / ${fmt(b.limitDown, 0)}`, f.stockBreadth ? '上市股票統計' : '漲跌幅 ≥9.5% 估算'),
@@ -196,7 +198,7 @@ export function renderFinance(f, els) {
   const sameDate = Boolean(hasListed && hasOtc && listedDate && listedDate === otcDate);
   const columns = [hasListed && '上市', hasOtc && '上櫃', sameDate && '合計'].filter(Boolean);
   const formatNet = value => `<td class="${cls(value)}">${value == null ? '—' : signed(value / 1e8, 1)}</td>`;
-  els.institutionsMeta.textContent = updateLabel(f.fetchedAt);
+  els.institutionsMeta.innerHTML = `${updateLabel(f.fetchedAt)} ${scheduledBadge('法人買賣超')}`;
   els.institutions.innerHTML = columns.length ? `
     <table class="market-table"><thead><tr><th scope="col">法人</th>${columns.map(column => `<th scope="col">${column}</th>`).join('')}</tr></thead>
       <tbody>${institutions.map(([label, listed, overTheCounter]) => `<tr><th scope="row">${label}</th>
@@ -236,7 +238,7 @@ export function renderFinance(f, els) {
       <tbody>${Object.entries({ TX: '台指期', TE: '電子期', TF: '金融期' }).filter(([code]) => contracts[code]?.day || contracts[code]?.night)
         .map(([code, label]) => `<tr><th scope="row">${label}</th><td>${sessions(contracts[code].day, dayDate)}</td><td>${sessions(contracts[code].night, commonNightDate, '歸屬日 ')}</td></tr>`).join('') || '<tr><td colspan="3">目前無期貨行情</td></tr>'}</tbody>
     </table>`;
-  els.chipsMeta.textContent = fetchedAt ? `抓取 ${fetchedAt}` : '';
+  els.chipsMeta.innerHTML = `${fetchedAt ? `抓取 ${fetchedAt}` : ''} ${scheduledBadge('期交所資料')}`;
   els.chips.innerHTML = [
     stat('外資台指期淨未平倉', f.foreignFutures?.netOI != null ? `${signed(f.foreignFutures.netOI, 0)} 口` : '—', sessionDate(f.foreignFutures?.date, '部位 ')),
     stat('Put/Call 未平倉比', f.putCall?.oiRatio != null ? `${fmt(f.putCall.oiRatio)}%` : '—',
@@ -244,7 +246,7 @@ export function renderFinance(f, els) {
   ].join('');
 }
 
-export function renderWatch(f, els, { fugle, fromEnvFile = {} } = {}) {
+export function renderWatch(f, els, { fugle, fromEnvFile = {}, locked = {} } = {}) {
   const watch = loadWatch();
   const cashDay = latestCashDay(f);
   const intra = f.intraday?.items || {};
@@ -276,12 +278,12 @@ export function renderWatch(f, els, { fugle, fromEnvFile = {} } = {}) {
   const referenceDay = [cashDay, ...quotes.map(quote => quote.date)].sort().at(-1);
   const snapshotCount = quotes.filter(quote => quote.snapshot && quote.date === referenceDay).length;
   const fetched = formatUpdate(f.fetchedAt);
-  els.watchMeta.textContent = [
+  els.watchMeta.innerHTML = [
     snapshotCount ? `盤中快照 ${snapshotCount}/${quotes.length} 檔` : '盤後收盤',
     fetched && `收盤資料抓取 ${fetched}`,
-    quotes.some(quote => quote.snapshot && !quote.api) && snapshotDelay(f),
+    quotes.some(quote => quote.snapshot && !quote.api) && esc(snapshotDelay(f)),
     f.retainedFrom?.otcWatch && '上櫃行情沿用前次資料',
-  ].filter(Boolean).join('・');
+  ].filter(Boolean).join('・') + (locked.fugle ? ` ${unlockButton('fugle', '解鎖盤中報價', '富果 Fugle')}` : '');
   const row = ({ code, listed, s, i, snapshot, price, change, date, time, api }, referenceDay) => {
     const base = price != null && change != null ? price - change : null;
     const symbol = esc(code);
@@ -355,7 +357,7 @@ function priceSummary(points) {
 export function renderEnergy(e, els, localPreview) {
   const crude = energyWindow(e.crude);
   const lastCrudeDate = energyDate(crude.at(-1)?.date);
-  els.energyMeta.textContent = updateLabel(e.fetchedAt);
+  els.energyMeta.innerHTML = `${updateLabel(e.fetchedAt)} ${scheduledBadge('能源署、中油與台電資料')}`;
   const series = OIL_SERIES.map(([key, label, color]) => {
     const points = crude.map(row => ({ x: energyDate(row.date, true), y: row[key] }));
     return { label, color, points, ...priceSummary(points) };

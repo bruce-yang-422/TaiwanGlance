@@ -1,4 +1,4 @@
-import { apiSourceBadge, esc, fmt } from './util.js';
+import { apiSourceBadge, esc, fmt, liveBadge, unlockButton } from './util.js';
 import { renderTemperatureChart, temperatureColor } from './weather-chart.js';
 
 // WMO weather_code -> 圖示與中文
@@ -27,7 +27,15 @@ function conditions(series, index) {
   return [icon, description];
 }
 
-export function currentWeather({ forecast }, stamp = taipeiStamp()) {
+export function currentWeather({ forecast, liveCurrent }, stamp = taipeiStamp()) {
+  if (liveCurrent) {
+    const [icon, description] = WMO(liveCurrent.weather_code);
+    return {
+      icon, description, hasReading: false, fromOpenMeteo: true, time: liveCurrent.time,
+      temperature: liveCurrent.temperature_2m, apparentTemperature: liveCurrent.apparent_temperature,
+      humidity: liveCurrent.relative_humidity_2m, hourlyRain: null, fromCwaApi: false, fromEnvFile: false,
+    };
+  }
   const now = taipeiTime(stamp);
   const reading = forecast?.current;
   const age = now - taipeiTime(reading?.time);
@@ -73,23 +81,24 @@ function renderAirQuality(w, currentHour, els) {
     .map(([label, value]) => `<span>${label} ${fmt(value, 1)} μg/m³</span>`).join('');
   els.aqiLine.innerHTML = Number.isFinite(aqi)
     ? `<div class="weather-air-readings"><span><strong>${esc(w.placeName ?? '新北市泰山區')}</strong> 空氣品質 AQI <b>${fmt(aqi, 0)}</b></span>
-       <span>（${quality}）</span>${particles}<time datetime="${esc(currentHour)}+08:00">${formatLocal(currentHour)}</time></div>`
+       <span>（${quality}）</span>${particles}<time datetime="${esc(currentHour)}+08:00">${formatLocal(currentHour)}</time>${w.live?.aqi ? liveBadge('Open-Meteo') : ''}</div>`
     : '<p>空氣品質資料暫時無法取得</p>';
 }
 
-function renderEarthquakes(summary, els) {
+function renderEarthquakes(summary, els, live) {
+  const badge = live ? ` ${liveBadge('USGS')}` : '';
   if (!Number.isInteger(summary?.count)) {
     els.quakeLine.textContent = '台灣周邊地震資料暫時無法取得。';
     return;
   }
   if (summary.count === 0) {
-    els.quakeLine.textContent = '近 7 日台灣周邊無規模 3.5 以上地震紀錄。';
+    els.quakeLine.innerHTML = `近 7 日台灣周邊無規模 3.5 以上地震紀錄。${badge}`;
     return;
   }
   const latest = summary.latest;
   const eventLink = /^[a-z0-9_-]+$/i.test(latest?.id ?? '') ?
     `<a href="https://earthquake.usgs.gov/earthquakes/eventpage/${latest.id}">M${fmt(latest.magnitude, 1)}</a>` : '';
-  els.quakeLine.innerHTML = `近 7 日台灣周邊規模 3.5 以上地震 ${fmt(summary.count, 0)} 筆${eventLink ? `，最近 ${eventLink} ・${formatTaipei(latest.time)}` : ''}。`;
+  els.quakeLine.innerHTML = `近 7 日台灣周邊規模 3.5 以上地震 ${fmt(summary.count, 0)} 筆${eventLink ? `，最近 ${eventLink} ・${formatTaipei(latest.time)}` : ''}。${badge}`;
 }
 
 const validProbability = value => Number.isFinite(value) && value >= 0 && value <= 100;
@@ -144,9 +153,9 @@ export function renderWeather(w, els) {
   const dateToday = now.slice(0, 10);
   const currentHour = now.slice(0, 13) + ':00';
   renderAirQuality(w, currentHour, els);
-  renderEarthquakes(w.earthquakes, els);
+  renderEarthquakes(w.earthquakes, els, w.live?.earthquakes);
 
-  const { icon, description, temperature, apparentTemperature, humidity, hasReading, fromCwaApi, fromEnvFile, time } = currentWeather(w, now);
+  const { icon, description, temperature, apparentTemperature, humidity, hasReading, fromCwaApi, fromEnvFile, fromOpenMeteo, time } = currentWeather(w, now);
   const daily = f?.daily;
   const dayIndex = daily?.time?.indexOf(dateToday) ?? -1;
   const sun = f?.current?.time?.startsWith(dateToday)
@@ -158,7 +167,8 @@ export function renderWeather(w, els) {
       Number.isFinite(humidity) && `濕度 ${fmt(humidity, 0)}%`,
     ].filter(Boolean).join('・');
     els.weatherNow.innerHTML = `<div class="weather-place"><strong>${esc(w.placeName ?? '新北市泰山區')}</strong>
-      <time datetime="${esc(time)}+08:00">${hasReading ? '' : '預報 '}${formatLocal(time)}</time>
+      <time datetime="${esc(time)}+08:00">${hasReading ? '' : fromOpenMeteo ? '模式估計 ' : '預報 '}${formatLocal(time)}</time>
+      ${fromOpenMeteo ? liveBadge('Open-Meteo') : ''}
       ${fromCwaApi ? apiSourceBadge('中央氣象署 CWA', '預報氣溫', { fromEnvFile }) : ''}</div>
       <div class="weather-reading">${weatherSymbol(icon)}
         <b class="weather-current-temp" style="color:${temperatureColor(temperature)}">${degrees(temperature)}C</b>
@@ -184,6 +194,7 @@ export function renderWeather(w, els) {
   els.weatherMeta.innerHTML = [
     hasApiForecast && apiSourceBadge('中央氣象署 CWA', '逐時預報', { fromEnvFile }),
     update && `更新 ${update}`,
+    (w.live?.hourly || w.live?.daily) && `預報後備 ${liveBadge('Open-Meteo')}`,
   ].filter(Boolean).join('・');
   const dailyDescription = dayIndex >= 0 ? conditions(daily, dayIndex)[1] : '—';
   const change = slots.at(-1)?.temperature - slots[0]?.temperature;
@@ -195,7 +206,8 @@ export function renderWeather(w, els) {
   const outlook = hourlySummary ? `<details class="weather-outlook"><summary>逐時預報詳情</summary><p>${esc(hourlySummary)}</p></details>`
     : dailyDescription !== '—' ? `<p class="weather-outlook">${esc(dailyDescription + trend)}。</p>` : '';
   els.weatherOutlook.innerHTML = (uv ? `<p class="weather-outlook">${esc(uv)}</p>` : '') + outlook;
-  els.weatherRain.innerHTML = renderRainForecast(f, now);
+  els.weatherRain.innerHTML = renderRainForecast(f, now)
+    + (w.cwaLocked ? unlockButton('cwa', '解鎖逐 3 小時降雨機率', '中央氣象署 CWA') : '');
   renderObservedRain(w.rainObservation, f?.current, els.weatherObservedRain);
   els.hourlyChart.innerHTML = renderTemperatureChart(slots);
 

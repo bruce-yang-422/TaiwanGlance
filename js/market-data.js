@@ -1,7 +1,7 @@
 import { MARKET_PROVIDERS, fetchMarketData, validMarketKey } from './market-providers.mjs';
 import { loadWatch } from './watchlist.mjs';
+import { loadSettings } from './preferences.mjs';
 
-const formSection = document.getElementById('marketSettings');
 const fields = document.getElementById('marketProviderSettings');
 const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
 const messages = {
@@ -11,6 +11,11 @@ const messages = {
   empty: '目前無可顯示的資料。',
   unavailable: '資料暫時無法取得。',
 };
+const hints = {
+  fugle: '關注清單的盤中成交快照，每次最多 60 檔。',
+  finnhub: '台積電 ADR、NVIDIA 與費半 ETF 報價。',
+  fred: '美國 10 年期公債殖利率與廣義美元指數。',
+};
 const rows = Object.entries(MARKET_PROVIDERS).map(([id, provider]) => {
   const switchLabel = document.createElement('label');
   switchLabel.className = 'guide-setting';
@@ -18,6 +23,12 @@ const rows = Object.entries(MARKET_PROVIDERS).map(([id, provider]) => {
   enabled.type = 'checkbox';
   enabled.setAttribute('role', 'switch');
   switchLabel.append(enabled, '啟用 ' + provider.name);
+  const hint = document.createElement('p');
+  hint.className = 'muted';
+  hint.textContent = hints[id];
+  // 未啟用的服務只留開關，減少表單長度。
+  const details = document.createElement('div');
+  enabled.onchange = () => { details.hidden = !enabled.checked; };
   const tokenLabel = document.createElement('label');
   const apiKey = document.createElement('input');
   apiKey.id = id + 'Token';
@@ -32,25 +43,44 @@ const rows = Object.entries(MARKET_PROVIDERS).map(([id, provider]) => {
   status.id = id + 'TokenStatus';
   status.setAttribute('role', 'status');
   apiKey.setAttribute('aria-describedby', status.id);
-  fields.append(switchLabel, tokenLabel, status);
+  details.append(tokenLabel, status);
+  if (id === 'fred') details.append(document.getElementById('fredTerms'));
+  const card = document.createElement('div');
+  card.className = 'provider-card';
+  card.append(switchLabel, hint, details);
+  fields.append(card);
   const source = document.getElementById('marketSource-' + id);
-  return { id, provider, enabled, apiKey, status, source, apiState: null, data: null };
+  return { id, provider, enabled, apiKey, details, status, source, apiState: null, data: null };
 });
 
 export function showMarketSettings(settings) {
   for (const row of rows) {
     const config = settings.marketProviders?.[row.id];
     row.enabled.checked = config?.enabled === true;
+    row.details.hidden = !row.enabled.checked;
     row.apiKey.value = config?.apiKey ?? '';
     row.apiKey.setCustomValidity('');
   }
+}
+
+export function clearMarketKeys() {
+  for (const row of rows) row.apiKey.value = '';
+}
+
+export function focusMarketSetting(id) {
+  const row = rows.find(row => row.id === id);
+  if (!row) return;
+  row.enabled.checked = true;
+  row.details.hidden = false;
+  row.apiKey.focus();
+  row.apiKey.scrollIntoView({ block: 'center' });
 }
 
 export function readMarketSettings(settings) {
   for (const row of rows) {
     const key = row.apiKey.value.trim();
     if (key && !validMarketKey(row.id, key)) {
-      formSection.open = true;
+      row.details.hidden = false;
       row.apiKey.setCustomValidity(row.id === 'fred' ? 'FRED 金鑰應為 32 位小寫英數字。' : '請輸入完整的 API 權杖。');
       row.apiKey.reportValidity();
       return false;
@@ -65,6 +95,11 @@ export function readMarketSettings(settings) {
 export function marketReadings() {
   const readings = Object.fromEntries(rows.map(({ id, data }) => [id, data]));
   readings.fromEnvFile = Object.fromEntries(rows.map(({ id, apiState }) => [id, apiState?.fromEnvFile === true]));
+  const { marketProviders } = loadSettings();
+  readings.locked = Object.fromEntries(rows.map(({ id, provider }) => {
+    const config = marketProviders?.[id];
+    return [id, !config?.enabled || (!local && (provider.localOnly || !config.apiKey))];
+  }));
   readings.updatedAt = Math.max(0, ...rows.filter(row => row.id !== 'fugle' && row.data).map(row => row.apiState?.checkedAt ?? 0));
   return readings;
 }
