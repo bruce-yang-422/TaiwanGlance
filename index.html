@@ -62,39 +62,33 @@
     <div id="guideBody"><p class="muted">載入中…</p></div>
   </article>
 
-  <div class="dashboard">
-    <section id="finance" class="panel-column" aria-label="經濟金融">
-      <article class="card">
-        <div class="card-head"><h2>三大法人買賣超（億元）</h2><span class="muted" id="institutionsMeta"></span></div>
-        <div id="institutions"></div>
-      </article>
-      <article class="card">
-        <div class="card-head"><h2>市場溫度計</h2><span class="muted" id="thermoMeta"></span></div>
-        <div id="breadthBar"></div>
-        <div class="grid thermo" id="thermometer"></div><p id="thermoVerdict" class="verdict"></p>
-      </article>
-      <article class="card" id="futuresCard">
-        <div class="card-head"><h2>期貨・台指期、電子期、金融期</h2><span class="muted" id="chipsMeta"></span></div>
-        <div id="futuresTable"></div>
-        <div class="grid chips" id="chips"></div>
-      </article>
+  <section class="dashboard" id="finance" aria-label="經濟金融與時事新聞">
+    <article class="card" id="institutionsCard">
+      <div class="card-head"><h2>三大法人買賣超（億元）</h2><span class="muted" id="institutionsMeta"></span></div>
+      <div id="institutions"></div>
+    </article>
+    <article class="card" id="thermoCard">
+      <div class="card-head"><h2>市場溫度計</h2><span class="muted" id="thermoMeta"></span></div>
+      <div id="breadthBar"></div>
+      <div class="grid thermo" id="thermometer"></div><p id="thermoVerdict" class="verdict"></p>
+    </article>
+    <article class="card" id="futuresCard">
+      <div class="card-head"><h2>期貨・台指期、電子期、金融期</h2><span class="muted" id="chipsMeta"></span></div>
+      <div id="futuresTable"></div>
+      <div class="grid chips" id="chips"></div>
+    </article>
+    <section id="news" class="card">
+      <div class="card-head"><h2>時事新聞</h2><span class="muted" id="newsMeta"></span></div>
+      <div class="news-tabs" id="newsTabs"></div>
+      <ul class="news-list" id="newsList"></ul>
     </section>
-
-    <div class="panel-column" id="newsColumn">
-      <section id="news" class="card">
-        <div class="card-head"><h2>時事新聞</h2><span class="muted" id="newsMeta"></span></div>
-        <div class="news-tabs" id="newsTabs"></div>
-        <ul class="news-list" id="newsList"></ul>
-      </section>
-      <article class="card" id="internationalCard" hidden>
-        <div class="card-head"><h2>國際連動</h2><span class="muted" id="internationalMeta"></span></div>
-        <ul class="international-market" id="internationalList"></ul>
-        <p class="muted market-source-notice" id="internationalNote"></p>
-        <p class="muted market-source-notice" id="fredNotice" hidden>This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
-      </article>
-    </div>
-    <div class="panel-column dashboard-market" id="marketColumn"></div>
-  </div>
+    <article class="card" id="internationalCard" hidden>
+      <div class="card-head"><h2>國際連動</h2><span class="muted" id="internationalMeta"></span></div>
+      <ul class="international-market" id="internationalList"></ul>
+      <p class="muted market-source-notice" id="internationalNote"></p>
+      <p class="muted market-source-notice" id="fredNotice" hidden>This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
+    </article>
+  </section>
 
   <section id="watchlist" class="card">
     <div class="card-head">

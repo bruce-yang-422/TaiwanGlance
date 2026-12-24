@@ -48,7 +48,7 @@ main, .topbar, .tabs, .connection-status, footer {
   margin-inline: auto;
 }
 
-main, .panel-column { display: grid; gap: var(--layout-gap); align-content: start; min-width: 0; }
+main { display: grid; gap: var(--layout-gap); align-content: start; min-width: 0; }
 section[id] { scroll-margin-top: 52px; }
 a { color: inherit; text-underline-offset: .2em; }
 a:hover { color: var(--accent); }
@@ -117,8 +117,13 @@ details[open] > summary::before { transform: rotate(90deg); }
 
 .overview-row, .dashboard { display: grid; gap: var(--layout-gap); min-width: 0; }
 .overview-row { grid-template-columns: minmax(0, 1fr) clamp(200px, 21%, 248px); }
-.dashboard { align-items: start; }
-.dashboard-market:empty { display: none; }
+#institutionsCard { grid-area: institutions; }
+#thermoCard { grid-area: thermo; }
+#futuresCard { grid-area: futures; }
+#internationalCard { grid-area: international; }
+#news { grid-area: news; container-type: inline-size; }
+.dashboard { grid-template: "institutions" "thermo" "futures" "news" "international" / minmax(0, 1fr); }
+.dashboard:has(#internationalCard[hidden]) { grid-template-areas: "institutions" "thermo" "futures" "news"; }
 #watchlist, #energy, .guide { container-type: inline-size; }
 .traffic-cameras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; }
 .traffic-camera { min-width: 0; }
@@ -434,6 +439,19 @@ input, select {
   font-size: 13px;
 }
 .news-list .meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+/* 版面夠寬時改為兩欄或三欄卡片，由左至右、由上至下依時間排列。 */
+@container (min-width: 660px) {
+  .news-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+  .news-list li, .news-list li:last-child { display: flex; flex-direction: column; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: color-mix(in srgb, var(--card2) 55%, var(--card)); }
+  .news-list li:hover { border-color: var(--muted); }
+  .news-list .meta { margin-top: auto; padding-top: 3px; }
+  .news-list > li > a { font-size: 15px; line-height: 1.45; }
+  .news-summary { -webkit-line-clamp: 3; }
+}
+@container (min-width: 880px) {
+  .news-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .news-summary { -webkit-line-clamp: 4; }
+}
 .news-category { display: inline-block; border: 1px solid var(--border); border-radius: 99px; padding: 0 5px; }
 .news-keywords { display: flex; flex-wrap: wrap; gap: 3px 5px; margin: 4px 0; }
 .news-keyword { padding: 0 6px; border-radius: 4px; font-size: 11px; color: var(--text); }
@@ -618,12 +636,21 @@ svg text { font-size: 10px; fill: var(--muted); }
 
 @media (min-width: 740px) {
   .market-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard {
+    grid-template: "thermo institutions" auto "thermo futures" 1fr "international international" auto "news news" auto / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .dashboard:has(#internationalCard[hidden]) { grid-template: "thermo institutions" auto "thermo futures" 1fr "news news" auto / minmax(0, 1fr) minmax(0, 1fr); }
 }
 
 @media (min-width: 1500px) and (min-aspect-ratio: 3/2) {
   :root { --page-max: 1860px; }
-  .dashboard { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr) minmax(0, 1fr); }
+  .dashboard { grid-template: "institutions futures international" auto "thermo news news" auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .dashboard:has(#internationalCard[hidden]) { grid-template: "institutions futures futures" auto "thermo news news" auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+  /* 國際連動尚未解鎖時只有一行說明，收在期貨下方避免留下大片空白。 */
+  .dashboard:not(:has(#internationalList li)):not(:has(#internationalCard[hidden])) {
+    grid-template: "institutions futures futures" 1fr "institutions international international" auto "thermo news news" auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #thermoCard { align-self: start; }
   .watch-groups { display: block; columns: 3; column-gap: var(--layout-gap); }
   .watch-column { display: contents; }
   .watch-group { break-inside: avoid; margin-bottom: var(--layout-gap); }

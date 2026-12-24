@@ -21,18 +21,6 @@ const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow','weatherOutlook',
   'hourlyChart','weatherRain','weatherObservedRain','weekCards','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
 const optionalSources = $('sources').querySelectorAll('[data-source]');
-const wideDashboard = matchMedia('(min-width: 1500px) and (min-aspect-ratio: 3/2)');
-const futuresCard = $('futuresCard');
-const marketColumn = $('marketColumn');
-
-function arrangeMarketCards() {
-  (wideDashboard.matches ? marketColumn : $('finance')).append(futuresCard);
-  (wideDashboard.matches ? marketColumn : $('newsColumn')).append(els.internationalCard);
-}
-
-wideDashboard.addEventListener('change', arrangeMarketCards);
-arrangeMarketCards();
-
 const weatherPlaces = $('weatherPlaces');
 weatherPlaces.replaceChildren(...Object.entries(WEATHER_PLACES).map(([id, place]) => {
   const button = document.createElement('button');
