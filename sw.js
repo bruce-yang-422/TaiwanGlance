@@ -12,7 +12,7 @@ const shell = [
   'icons/app-192.png', 'icons/app-512.png', 'icons/app-maskable-512.png', 'icons/apple-touch-icon.png',
   'js/app.js', 'js/pwa.js', 'js/util.js', 'js/calendar.js', 'js/finance.js', 'js/news.js', 'js/weather.js', 'js/weather-chart.js',
   'js/guide.js', 'js/watchlist.mjs', 'js/ai-providers.mjs', 'js/cameras.js', 'js/market-time.js', 'js/preferences.mjs', 'js/cwa-weather.mjs',
-  'js/market-data.js', 'js/market-providers.mjs', 'js/open-data.mjs', 'js/stock-history.mjs', 'js/export-data.mjs', 'js/export-dialog.js',
+  'js/market-data.js', 'js/market-providers.mjs', 'js/open-data.mjs', 'js/stock-history.mjs', 'js/scrap.mjs', 'js/export-data.mjs', 'js/export-dialog.js',
 ].map(path => new URL(path, scope).href);
 const shellUrls = new Set(shell);
 

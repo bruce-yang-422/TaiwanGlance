@@ -350,6 +350,8 @@ mark { padding: 0 3px; border-radius: 3px; background: var(--hl); color: var(--t
 .watch-row .price { display: flex; align-items: center; gap: 5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .watch-row .price > div { text-align: right; }
 .watch-change { font-size: 12px; }
+.scrap-prices { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.scrap-grid { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
 .watch-trends { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; }
 .watch-row button { flex: none; white-space: nowrap; font-size: 12px; padding: 3px 7px; }
 #watchEdit, #guideRerun { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; }
@@ -432,10 +434,6 @@ input, select {
   font-size: 13px;
 }
 .news-list .meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
-.news-more { margin-top: 10px; padding-top: 7px; border-top: 1px solid var(--border); }
-.news-more summary { width: fit-content; color: var(--muted); font-size: 13px; padding-block: 3px; cursor: pointer; }
-.news-more summary:hover { color: var(--text); }
-.news-more:not([open]) .news-collapse, .news-more[open] #newsMoreCount { display: none; }
 .news-category { display: inline-block; border: 1px solid var(--border); border-radius: 99px; padding: 0 5px; }
 .news-keywords { display: flex; flex-wrap: wrap; gap: 3px 5px; margin: 4px 0; }
 .news-keyword { padding: 0 6px; border-radius: 4px; font-size: 11px; color: var(--text); }

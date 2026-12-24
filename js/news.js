@@ -44,8 +44,7 @@ export function renderNews(news, els, finance = {}) {
   const selected = els.newsTabs.querySelector('[aria-pressed="true"]')?.dataset.cat;
   const symbols = watchedTerms(finance);
   let current = cats.includes(selected) ? selected : cats[0];
-  const visibleCount = 9;
-  const draw = (keepExpanded = false) => {
+  const draw = () => {
     els.newsTabs.innerHTML = cats.map(c => `<button type="button" data-cat="${c}" aria-pressed="${c === current}">${c}</button>`).join('');
     const items = (categories[current] || []).filter(i => /^https?:\/\//i.test(i.link)).map(i => {
       const tags = newsTags(i, symbols);
@@ -56,17 +55,12 @@ export function renderNews(news, els, finance = {}) {
       <div class="meta">${i.category && i.category !== '焦點' ? `<span class="news-category">${esc(i.category)}</span>` : ''}
         ${esc(i.source === '中央社' ? '中央通訊社' : i.source)}${i.pubDate ? `・${taipeiTime(i.pubDate)}` : ''}${i.license ? `・<a href="https://creativecommons.org/licenses/by-nc-nd/3.0/tw/" target="_blank" rel="noopener license">${esc(i.license)}</a>` : ''}</div></li>`;
     });
-    els.newsList.innerHTML = items.slice(0, visibleCount).join('') || '<li class="muted">目前無新聞</li>';
-    const more = items.slice(visibleCount);
-    els.newsMore.hidden = !more.length;
-    if (!keepExpanded || !more.length) els.newsMore.open = false;
-    els.newsMoreCount.textContent = `顯示其餘 ${more.length} 則新聞`;
-    els.newsMoreList.innerHTML = more.join('');
+    els.newsList.innerHTML = items.join('') || '<li class="muted">目前無新聞</li>';
     els.newsTabs.querySelectorAll('button').forEach(b => b.onclick = () => {
       current = b.dataset.cat;
       draw();
       els.newsTabs.querySelector('[aria-pressed="true"]')?.focus();
     });
   };
-  draw(current === selected);
+  draw();
 }

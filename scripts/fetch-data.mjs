@@ -8,6 +8,7 @@ import { loadLocalEnv } from './local-env.mjs';
 import { DEFAULT_WATCH_CODES } from '../js/watchlist.mjs';
 import { WEATHER_PLACES } from '../js/cwa-weather.mjs';
 import { EARTHQUAKE_URL, airQualityUrl, taiwanEarthquakes } from '../js/open-data.mjs';
+import { loadDailyReports } from './commodity-reports.mjs';
 import { mergeHistory, otcMonthUrl, parseStockMonth, stockMonthUrl, HISTORY_DAYS } from '../js/stock-history.mjs';
 import { num, parseStockCloseReport, parseBreadthReport, parseMarginReport, parseTaifexFutures, parseTaifexForeign, parseTaifexPutCall } from './market-reports.mjs';
 
@@ -451,6 +452,8 @@ async function news() {
 
 async function energy() {
   const out = { fetchedAt: now.toISOString(), errors: [] };
+  const [previous] = await previousSnapshots('energy', data => Boolean(data?.daily));
+  out.daily = await loadDailyReports(previous?.daily, { forPages, onError: message => out.errors.push(message) });
   const step = async (name, fn) => { try { out[name] = await fn(); } catch (e) { out.errors.push(`${name}: ${e.message}`); } };
   await step('crude', async () => { // 能源署國際原油價格（近 30 天三線）
     const base = 'https://www2.moeaea.gov.tw/oil111';

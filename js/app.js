@@ -18,7 +18,7 @@ const $ = id => document.getElementById(id);
 const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight','guideReminder','guideBody','guideHeadline',
   'guideRerun','guideComparison','guideComparisonMeta','guideGroups','guideGroupSummary','marketRow','institutionsMeta','institutions',
   'marketOverviewNote','internationalCard','internationalMeta','internationalList','internationalNote','fredNotice','thermoMeta','thermometer','breadthBar','thermoVerdict','chipsMeta','futuresTable','chips','watchMeta','watchGroups','energyMeta','energyHighlight','energyAi','energyAiMeta','energyAiBody',
-  'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','newsMore','newsMoreCount','newsMoreList','weatherMeta','weatherNow','weatherOutlook',
+  'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow','weatherOutlook',
   'hourlyChart','weatherRain','weatherObservedRain','weekCards','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
 const optionalSources = $('sources').querySelectorAll('[data-source]');
 const wideDashboard = matchMedia('(min-width: 1500px) and (min-aspect-ratio: 3/2)');

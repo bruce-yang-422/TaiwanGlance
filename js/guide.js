@@ -3,9 +3,10 @@
 import { apiSourceBadge, cls, esc, fmt, marketDirectionIcon, signed, taipeiNow } from './util.js';
 import { dataAgeBadge, latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from './ai-providers.mjs';
-import { latestCrude } from './finance.js';
+import { commodityRows, latestCrude } from './finance.js';
 import { AI_EXCLUDED_NEWS } from './news.js';
 import { loadSettings } from './preferences.mjs';
+import { RECYCLE_ITEMS, SCRAP_SERIES, recycleChange, scrapMonth } from './scrap.mjs';
 import { priceTrend } from './stock-history.mjs';
 
 export const isIntraday = (n = taipeiNow()) => {
@@ -56,8 +57,10 @@ export function guideFacts(data, { f, taiex, dataDate, snapshot, nightTradingDay
   const day = f.futures?.day;
   const night = f.futures?.night;
   const crude = data.energy?.crude || [];
-  const commodities = data.energy?.commodities || {};
-  const commodityNames = { gold: '黃金', copper: '銅', natgas: '天然氣', wheat: '小麥', soybean: '黃豆', corn: '玉米' };
+  const commodities = commodityRows(data.energy ?? {});
+  const steelScrap = data.energy?.daily?.steelScrap?.data;
+  const recycle = data.energy?.daily?.recyclePrices?.data;
+  const scrapIndexes = data.energy?.daily?.scrapIndexes?.data;
   const comparable = latestGroups.filter(group => Number.isFinite(group.average));
   const groupDate = comparable.map(group => group.date).sort().at(-1);
   const news = Object.entries(data.news?.categories || {}).filter(([category]) => category !== AI_EXCLUDED_NEWS).map(([category, items]) => ({
@@ -126,10 +129,20 @@ export function guideFacts(data, { f, taiex, dataDate, snapshot, nightTradingDay
         WTI近20個交易日變化: `${seriesChange(crude, 'wti', 20)}%`,
         布蘭特近5個交易日變化: `${seriesChange(crude, 'brent', 5)}%`,
       },
-      國際期貨近20日變化: Object.fromEntries(Object.entries(commodities).map(([key, rows]) =>
-        [commodityNames[key] || key, rows?.length ? `${seriesChange(rows, 'close', Math.min(20, rows.length - 1))}%` : undefined])),
+      [commodities.monthly ? '國際商品月均價比去年同月' : '國際期貨近20日變化']: Object.fromEntries(commodities.items.map(({ name, rows }) =>
+        [commodities.monthly ? `${name}（${scrapMonth(rows.at(-1).date)}）` : name, `${seriesChange(rows, 'close', commodities.monthly ? 12 : Math.min(20, rows.length - 1))}%`])),
       中油牌價: (data.energy?.cpc || []).map(item => `${item.name} ${item.price} 元${item.effective ? `（${item.effective} 生效）` : ''}`),
       台電備轉容量率: data.energy?.taipower && `${data.energy.taipower.reserveRate}%（燈號 ${data.energy.taipower.indicator}；台電燈號 G 綠＝供電充裕（10% 以上）、Y 黃＝供電吃緊（6%–10%）、O 橘＝供電警戒（6% 以下））`,
+      回收原料: (steelScrap || scrapIndexes || recycle) && {
+        台灣回收牌價: recycle && Object.entries(recycle.prices).map(([name, price]) =>
+          `${RECYCLE_ITEMS[name]} ${price} 元／公斤（${recycle.date}${recycleChange(recycle, name) ? `，較前次${move(recycleChange(recycle, name), '元', 1)}` : ''}）`),
+        豐興廢鋼收購價: steelScrap && `${fmt(steelScrap.value, 0)} 元／噸（${steelScrap.date} 每週盤價，較前次${steelScrap.change ? move(steelScrap.change, '元', 0) : '平盤'}）`,
+        美國廢料物價指數: Object.entries(SCRAP_SERIES).flatMap(([id, name]) => {
+          const item = scrapIndexes?.[id];
+          return item ? [`${name} ${scrapMonth(item.date)}：月增率 ${round(item.monthly, 1)}%、年增率 ${round(item.yearly, 1)}%`] : [];
+        }),
+        說明: '景氣輔助指標。牌價是大豐環保當日參考價；指數是美國每月資料，不是台灣回收價',
+      },
       燃料提醒: fuel && `95 無鉛 ${fuel.price} 元`,
     },
     新聞: news,

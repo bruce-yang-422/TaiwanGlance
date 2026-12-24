@@ -2,6 +2,7 @@ import { apiSourceBadge, liveBadge, scheduledBadge, unlockButton, fmt, signed, c
 import { currentWeather, weatherSymbol } from './weather.js';
 import { dataAgeBadge, latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
+import { renderScrap } from './scrap.mjs';
 import { priceTrend } from './stock-history.mjs';
 import { MARKET_PROVIDERS } from './market-providers.mjs';
 
@@ -341,6 +342,15 @@ export const COMMODITIES = {
   gold: ['黃金', '美元／盎司'], copper: ['銅', '美元／磅'], natgas: ['天然氣', '美元／MMBtu'],
   wheat: ['小麥', '美分／蒲式耳'], soybean: ['黃豆', '美分／蒲式耳'], corn: ['玉米', '美分／蒲式耳'],
 };
+// 有期貨日線時優先採用，否則使用世界銀行月均價（授權可公開轉載）。
+export function commodityRows(e) {
+  const daily = Object.entries(COMMODITIES).map(([code, [name, unit]]) => ({ name, unit, rows: energyWindow(e.commodities?.[code]) }))
+    .filter(item => item.rows.length);
+  if (daily.length) return { monthly: false, items: daily };
+  const prices = e.daily?.monthlyPrices?.data ?? {};
+  return { monthly: true, items: Object.entries(COMMODITIES).filter(([code]) => prices[code]?.length).map(([code, [name]]) =>
+    ({ name, unit: { gold: '美元／盎司', natgas: '美元／MMBtu' }[code] ?? '美元／公噸', rows: prices[code] })) };
+}
 const OIL_SERIES = [
   ['wti', '西德州', '#f9bd36'], ['brent', '布蘭特', '#559cff'], ['dubai', '杜拜', '#35cdb5'],
 ];
@@ -394,10 +404,10 @@ export function renderEnergy(e, els, localPreview) {
       <p class="muted energy-credit">${energyDate(crude[0].date)} 至 ${lastCrudeDate} ・ 圓點標示期間高低點${e.oilSources ? `・${OIL_SERIES.filter(([key]) => e.oilSources[key]).map(([, label]) => label).join('、')}現貨來自 EIA／FRED，其餘來自能源署` : ''}</p>`
       : '<p class="muted">國際原油資料暫時無法取得</p>');
 
-  const commoditySeries = Object.entries(COMMODITIES).flatMap(([code, [name, unit]]) => {
-    const rows = energyWindow(e.commodities?.[code]);
+  const { monthly, items: commodityItems } = commodityRows(e);
+  const commoditySeries = commodityItems.flatMap(({ name, unit, rows }) => {
     if (!rows.length) return [];
-    const points = rows.map(row => ({ x: energyDate(row.date, true), y: row.close }));
+    const points = rows.map(row => ({ x: monthly ? energyDate(row.date).slice(2, 7) : energyDate(row.date, true), y: row.close }));
     return [{ name, unit, points, date: energyDate(rows.at(-1).date), ...priceSummary(points) }];
   });
   const commodityCards = commoditySeries.map(({ name, unit, points, latest, change, high, low }) => {
@@ -409,9 +419,9 @@ export function renderEnergy(e, els, localPreview) {
       <div class="commodity-range muted"><span>${points[0].x}–${points.at(-1).x}</span><span>高 ${fmt(high)}・低 ${fmt(low)}</span></div></div>`;
   });
   const latestCommodity = commoditySeries.map(item => marketDay(item.date)).sort().at(-1);
-  els.commodities.innerHTML = `<h3>原物料期貨 ${dataAgeBadge(latestCommodity, '最新 ')}</h3>` + (commodityCards.length
-    ? `<div class="grid commodity-grid">${commodityCards.join('')}</div><p class="muted energy-credit">期貨日線 ・ 百分比為期間漲跌幅</p>`
-    : `<p class="muted energy-credit">${localPreview ? '暫時無法取得期貨日線。' : '公開站未提供期貨日線圖表。'}
+  els.commodities.innerHTML = `<h3>${monthly ? `原物料月均價 <span class="muted">${latestCommodity.slice(0, 7).replace('-', '/')} 平均</span>` : `原物料期貨 ${dataAgeBadge(latestCommodity, '最新 ')}`}</h3>` + (commodityCards.length
+    ? `<div class="grid commodity-grid">${commodityCards.join('')}</div><p class="muted energy-credit">${monthly ? '近 12 個月走勢，百分比為比去年同月 ・ <a href="https://www.worldbank.org/en/research/commodity-markets" target="_blank" rel="noopener">世界銀行</a>（CC BY 4.0）' : '期貨日線 ・ 百分比為期間漲跌幅'}</p>`
+    : `<p class="muted energy-credit">${localPreview ? '暫時無法取得期貨日線。' : '暫時無法取得原物料月均價。'}
        <a href="https://finance.yahoo.com/markets/commodities/">查看 Yahoo Finance 期貨行情</a></p>`);
 
   const fuel = [...(e.cpc || [])].sort((a, b) => a.name.localeCompare(b.name, 'zh-TW', { numeric: true }));
@@ -428,7 +438,9 @@ export function renderEnergy(e, els, localPreview) {
       [POWER_LIGHT[power?.indicator], Number.isFinite(power?.currentLoad) && `目前用電 ${fmt(power.currentLoad, 1)} 萬瓩`,
         power?.publishTime && `發布 ${esc(power.publishTime)}`, e.retainedFrom?.taipower && '沿用前次資料'].filter(Boolean).join('・'))}</section>`;
 
+  renderScrap(e.daily, document.getElementById('scrapPrices'));
+
   const biggest = commoditySeries.filter(item => Number.isFinite(item.change))
     .reduce((max, item) => !max || Math.abs(item.change) > Math.abs(max.change) ? item : max, null);
-  els.energyHighlight.innerHTML = biggest ? `原物料最大變動 <strong>${biggest.name} ${percentChange(biggest.change, 2)}</strong> ${dataAgeBadge(biggest.date)}` : '';
+  els.energyHighlight.innerHTML = biggest ? `原物料最大變動 <strong>${biggest.name} ${percentChange(biggest.change, 2)}</strong> ${monthly ? '年變動' : dataAgeBadge(biggest.date)}` : '';
 }

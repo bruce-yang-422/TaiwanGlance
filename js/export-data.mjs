@@ -1,8 +1,9 @@
 // 將畫面上的數據整理成匯出內容。此模組不讀取設定，因此輸出不會含有金鑰。
-import { COMMODITIES, POWER_LIGHT, energyWindow, institutionNets, latestCrude, powerDay, returnPercent, snapshotTime, watchName } from './finance.js';
+import { POWER_LIGHT, commodityRows, energyWindow, institutionNets, latestCrude, powerDay, returnPercent, snapshotTime, watchName } from './finance.js';
 import { MARKET_PROVIDERS } from './market-providers.mjs';
 import { marketDay } from './market-time.js';
 import { AI_EXCLUDED_NEWS, NEWS_CATEGORIES } from './news.js';
+import { RECYCLE_ITEMS, SCRAP_SERIES, recycleChange, scrapMonth } from './scrap.mjs';
 import { priceTrend } from './stock-history.mjs';
 import { fmt } from './util.js';
 import { airQuality, conditions, currentWeather } from './weather.js';
@@ -132,11 +133,31 @@ function watchSection(groups) {
   ]).filter(entry => entry.value != null)) };
 }
 
+function scrapRows(daily) {
+  const steel = daily?.steelScrap?.data, indexes = daily?.scrapIndexes?.data ?? {}, recycle = daily?.recyclePrices?.data;
+  const items = Object.entries(SCRAP_SERIES).filter(([id]) => indexes[id]).map(([id, name]) => ({ id, name: `${name}廢料物價指數（美國）`, ...indexes[id] }));
+  return {
+    rows: [
+      ...Object.entries(recycle?.prices ?? {}).map(([name, price]) =>
+        priced(`${RECYCLE_ITEMS[name]}回收牌價`, recycle.date, price, '元／公斤', recycleChange(recycle, name) ?? undefined, { note: '大豐環保當日參考價' })),
+      steel && priced('豐興廢鋼收購價', steel.date, steel.value, '元／噸', steel.change ?? undefined, { note: '每週盤價，漲跌為與前次相比' }),
+      ...items.flatMap(({ id, name, date, value, monthly, yearly }) => [
+        row(name, date, value, '點', { note: `${scrapMonth(date)} 月資料，BLS ${id}，非台灣回收價` }),
+        row(`${name}月增率`, date, monthly, '%', { digits: 2 }), row(`${name}年增率`, date, yearly, '%', { digits: 2 }),
+      ]),
+    ],
+    history: [...(recycle?.history ?? []).flatMap(entry => Object.entries(entry.prices).map(([name, price]) => row(`${RECYCLE_ITEMS[name]}回收牌價`, entry.date, price, '元／公斤'))),
+      ...(steel?.history ?? []).map(entry => row('豐興廢鋼收購價', entry.date, entry.value, '元／噸')),
+      ...items.flatMap(({ name, history }) => history.map(entry => row(name, entry.date, entry.value, '點')))],
+  };
+}
+
 function energySection(e) {
+  const recycled = scrapRows(e.daily);
   const crude = energyWindow(e.crude);
   const oils = { wti: '西德州原油', brent: '布蘭特原油', dubai: '杜拜原油' };
-  const commodities = Object.entries(COMMODITIES).map(([code, [name, unit]]) => ({ name, unit, rows: energyWindow(e.commodities?.[code]) }))
-    .filter(item => item.rows.length);
+  const { monthly, items: commodities } = commodityRows(e);
+  const kind = monthly ? '月均價' : '期貨';
   const power = e.taipower;
   return {
     rows: present([
@@ -144,14 +165,17 @@ function energySection(e) {
         const latest = latestCrude(crude, key);
         return latest && row(name, latest.date, latest[key], '美元／桶', { note: notes(trend(crude, key, '近 30 天'), e.oilSources?.[key] && 'EIA 現貨，經 FRED 取得') });
       }),
-      ...commodities.map(({ name, unit, rows }) => row(`${name}期貨`, rows.at(-1).date, rows.at(-1).close, unit, { note: trend(rows, 'close', '近 30 天') })),
+      ...commodities.map(({ name, unit, rows }) => row(`${name}${kind}`, rows.at(-1).date, rows.at(-1).close, unit,
+        { note: notes(trend(rows, 'close', monthly ? '比去年同月' : '近 30 天'), monthly && `${scrapMonth(rows.at(-1).date)} 平均，世界銀行 CC BY 4.0`) })),
       ...(e.cpc ?? []).map(fuel => row(`中油 ${fuel.name}`, fuel.effective, fuel.price, '元／公升', { note: '日期為牌價生效日' })),
       power && row('台電預估備轉容量率', powerDay(power), power.reserveRate, '%', { note: notes(POWER_LIGHT[power.indicator], power.publishTime && `發布 ${power.publishTime}`) }),
       power && row('台電目前用電', powerDay(power), power.currentLoad, '萬瓩'),
+      ...recycled.rows,
     ]),
     history: present([
       ...Object.entries(oils).flatMap(([key, name]) => crude.map(entry => row(name, entry.date, entry[key], '美元／桶'))),
-      ...commodities.flatMap(({ name, unit, rows }) => rows.map(entry => row(`${name}期貨`, entry.date, entry.close, unit))),
+      ...commodities.flatMap(({ name, unit, rows }) => rows.map(entry => row(`${name}${kind}`, entry.date, entry.close, unit))),
+      ...recycled.history,
     ]),
   };
 }
