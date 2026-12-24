@@ -115,7 +115,9 @@ function paintWeather({ weatherPlace, cwaApiKey }, entry) {
   $('weatherTitle').textContent = `氣象環境・${place.name}`;
   $('cwaSource').href = weather.cwaTownUrl;
   $('cwaSource').textContent = `中央氣象署${place.name}預報`;
-  $('cwaStatus').textContent = entry?.status ?? '';
+  // 未傳入狀態的重繪（例如即時天氣更新）也要保留環境檔金鑰的說明。
+  $('cwaStatus').textContent = entry?.status ?? (localPreview && weather.forecast?.hourly?.fromEnvFile === true
+    ? `${place.name}逐時預報已使用本機環境檔的 CWA 金鑰，不需在此填寫。` : '');
   for (const button of weatherPlaces.children) button.setAttribute('aria-pressed', button.value === weatherPlace);
   renderOverview({ ...cache, weather }, els);
   renderWeather(weather, els);
@@ -169,7 +171,7 @@ function updateWeather(settings = loadSettings(), force = false) {
     time >= currentHour && Number.isFinite(hourly.temperature_2m?.[index]))) {
     previous?.controller?.abort();
     cwaForecasts.delete(weatherPlace);
-    paintWeather(settings, { status: `${WEATHER_PLACES[weatherPlace].name}逐時預報已使用本機環境檔的 CWA 金鑰。` });
+    paintWeather(settings);
     return;
   }
   const canFetch = navigator.onLine && cwaApiKey && !previous?.controller
