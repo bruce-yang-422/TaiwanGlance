@@ -24,6 +24,7 @@
     <a id="dataWorkflow" class="toolbar-link" target="_blank" rel="noopener" title="在 GitHub Actions 選擇 Run workflow" hidden>手動更新</a>
     <button id="installApp" type="button" hidden>安裝 App</button>
     <button id="applyAppUpdate" type="button" hidden>套用新版</button>
+    <button id="exportBtn" type="button" title="匯出數據（Excel、JSON、AI 語音報告）" disabled>匯出</button>
     <button id="settingsBtn" type="button">設定</button>
   </div>
 </header>
@@ -215,6 +216,34 @@
   </form>
 </dialog>
 
+<dialog id="exportDialog" aria-labelledby="exportTitle">
+  <form method="dialog" id="exportForm">
+    <h2 id="exportTitle">匯出數據</h2>
+    <p class="muted">匯出目前畫面使用的數據，不含金鑰。</p>
+    <fieldset class="export-formats">
+      <legend>用途</legend>
+      <label><input type="radio" name="exportFormat" value="briefing" checked><span><strong>AI 語音報告</strong><small class="muted">重點數據與新聞，附朗讀稿指令</small></span></label>
+      <label><input type="radio" name="exportFormat" value="csv"><span><strong>Excel（CSV）</strong><small class="muted">完整表格，含歷史走勢</small></span></label>
+      <label><input type="radio" name="exportFormat" value="json"><span><strong>JSON</strong><small class="muted">完整結構化資料，供程式或 AI 分析</small></span></label>
+    </fieldset>
+    <fieldset>
+      <legend>分類</legend>
+      <div class="export-sections" id="exportSections"></div>
+    </fieldset>
+    <details id="exportPreviewBox">
+      <summary>預覽內容 <span class="muted" id="exportSize"></span></summary>
+      <textarea id="exportPreview" rows="9" readonly spellcheck="false" aria-label="匯出內容預覽"></textarea>
+    </details>
+    <p id="exportPending" class="muted" role="status"></p>
+    <p id="exportStatus" class="settings-notice" role="status"></p>
+    <div class="dialog-actions">
+      <button class="export-close">關閉</button>
+      <button id="exportDownload" type="button">下載檔案</button>
+      <button id="exportCopy" type="button">複製</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="settingsDialog">
   <form method="dialog" id="settingsForm">
     <div class="settings-head">
@@ -323,6 +352,7 @@
       <ul>
         <li><a href="https://www.cna.com.tw/about/rss.aspx">中央通訊社</a></li>
         <li data-source="pts" hidden><a href="https://news.pts.org.tw/">公視新聞</a></li>
+        <li data-source="twreporter" hidden><a href="https://www.twreporter.org/">報導者</a>（<a href="https://creativecommons.org/licenses/by-nc-nd/3.0/tw/">CC BY-NC-ND 3.0 TW</a>）</li>
       </ul>
     </section>
     <section>

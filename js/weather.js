@@ -18,7 +18,7 @@ export function weatherSymbol(icon) {
   return icon ? `<img class="weather-symbol" src="icons/weather-${esc(icon)}.svg" alt="">` : '';
 }
 
-function conditions(series, index) {
+export function conditions(series, index) {
   const description = series?.weather_description?.[index];
   if (!description) return WMO(series?.weather_code?.[index]);
   const icon = /雷/.test(description) ? 'thunder' : /雪/.test(description) ? 'snowy'
@@ -70,13 +70,18 @@ export function currentWeather({ forecast, liveCurrent }, stamp = taipeiStamp())
   };
 }
 
-function renderAirQuality(w, currentHour, els) {
+export function airQuality(w, currentHour) {
   const air = w.aqi?.hourly;
   const aqiIndex = air?.time?.indexOf(currentHour) ?? -1;
   const aqi = air?.us_aqi?.[aqiIndex];
   const quality = aqi <= 50 ? '良好' : aqi <= 100 ? '普通' : aqi <= 150 ? '對敏感族群不健康'
     : aqi <= 200 ? '不健康' : aqi <= 300 ? '非常不健康' : '危害';
-  const particles = [['PM2.5', air?.pm2_5?.[aqiIndex]], ['PM10', air?.pm10?.[aqiIndex]]]
+  return { aqi, quality, pm25: air?.pm2_5?.[aqiIndex], pm10: air?.pm10?.[aqiIndex] };
+}
+
+function renderAirQuality(w, currentHour, els) {
+  const { aqi, quality, pm25, pm10 } = airQuality(w, currentHour);
+  const particles = [['PM2.5', pm25], ['PM10', pm10]]
     .filter(([, value]) => Number.isFinite(value))
     .map(([label, value]) => `<span>${label} ${fmt(value, 1)} μg/m³</span>`).join('');
   els.aqiLine.innerHTML = Number.isFinite(aqi)

@@ -14,7 +14,7 @@ const messages = {
 const hints = {
   fugle: '關注清單的盤中成交快照，每次最多 60 檔。',
   finnhub: '台積電 ADR、NVIDIA 與費半 ETF 報價。',
-  fred: '美國 10 年期公債殖利率與廣義美元指數。',
+  fred: '美國 10 年期公債殖利率、廣義美元指數，以及西德州與布蘭特原油現貨。',
 };
 const rows = Object.entries(MARKET_PROVIDERS).map(([id, provider]) => {
   const switchLabel = document.createElement('label');

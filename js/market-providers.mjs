@@ -14,10 +14,12 @@ export const MARKET_PROVIDERS = {
     series: { TSM: '台積電 ADR', NVDA: 'NVIDIA', SOXX: '費半 ETF' },
   },
   fred: {
-    name: 'FRED', env: 'FRED_API_KEY', label: '美債殖利率與廣義美元指數',
+    name: 'FRED', env: 'FRED_API_KEY', label: '美債殖利率、廣義美元指數與原油現貨',
     docs: 'https://fred.stlouisfed.org/series/DGS10',
-    url: 'https://api.stlouisfed.org/fred/series/observations?file_type=json&sort_order=desc&limit=10',
+    url: 'https://api.stlouisfed.org/fred/series/observations?file_type=json&sort_order=desc&limit=45',
     series: { DGS10: '美國 10 年期公債殖利率', DTWEXBGS: '美元指數（廣義）' },
+    // EIA 原油現貨價，與上列指標同一輪讀取，用於能源區走勢。
+    oil: { DCOILWTICO: 'wti', DCOILBRENTEU: 'brent' },
     localOnly: true,
   },
 };
@@ -38,7 +40,7 @@ function isoStamp(value) {
   return Number.isFinite(time.getTime()) ? time.toISOString() : '';
 }
 
-function marketResult(id, data) {
+function marketResult(id, data, symbol) {
   if (id === 'fugle') {
     const date = /^\d{4}-\d{2}-\d{2}$/.test(data.date) ? data.date : '';
     const tradedAt = data.lastTrade?.time ?? data.closeTime;
@@ -51,13 +53,33 @@ function marketResult(id, data) {
     const date = Number.isFinite(data.t) && data.t > 0 ? isoStamp(data.t * 1000) : '';
     return quoteResult(data.c, data.pc, date, '美元', data.dp);
   }
-  const [observation, previous] = (data.observations ?? []).filter(({ date, value }) =>
+  const observations = (data.observations ?? []).filter(({ date, value }) =>
     /^\d{4}-\d{2}-\d{2}$/.test(date) && typeof value === 'string' && value.trim() && Number.isFinite(Number(value)));
+  const [observation, previous] = observations;
   if (!observation) return null;
   const price = Number(observation.value);
   const base = previous ? Number(previous.value) : null;
   const change = base == null ? null : Number((price - base).toFixed(3));
-  return { price, date: observation.date, change, percent: base ? (price - base) / base * 100 : null };
+  return { price, date: observation.date, change, percent: base ? (price - base) / base * 100 : null,
+    ...(MARKET_PROVIDERS.fred.oil[symbol] && { history: observations.map(({ date, value }) => ({ date, value: Number(value) })) }) };
+}
+
+// 西德州與布蘭特優先採 FRED，整條線使用同一來源，避免兩家報價差異造成假漲跌。杜拜沿用能源署。
+export function withSpotOil(energy, fred) {
+  const lines = Object.entries(MARKET_PROVIDERS.fred.oil).filter(([symbol]) => fred?.[symbol]?.history?.length);
+  if (!lines.length) return energy;
+  const day = date => date.replaceAll('-', '');
+  const rows = new Map((energy.crude ?? []).map(row => [day(row.date), { ...row, date: day(row.date) }]));
+  const start = [...rows.keys()].sort()[0] ?? '';
+  for (const [symbol, key] of lines) {
+    for (const row of rows.values()) row[key] = null;
+    for (const { date, value } of fred[symbol].history) {
+      if (day(date) < start) continue;
+      rows.set(day(date), { ...(rows.get(day(date)) ?? { date: day(date), wti: null, brent: null, dubai: null }), [key]: value });
+    }
+  }
+  return { ...energy, oilSources: Object.fromEntries(lines.map(([, key]) => [key, 'FRED'])),
+    crude: [...rows.values()].filter(row => [row.wti, row.brent, row.dubai].some(Number.isFinite)).sort((a, b) => a.date.localeCompare(b.date)) };
 }
 
 export async function fetchMarketData(id, apiKey, signal, watchCodes) {
@@ -66,7 +88,7 @@ export async function fetchMarketData(id, apiKey, signal, watchCodes) {
   if (id === 'fugle' && watchCodes === undefined) return fetchReading(id, provider.url, apiKey, '2330', signal);
   const symbols = id === 'fugle'
     ? [...new Set((Array.isArray(watchCodes) ? watchCodes : []).filter(code => typeof code === 'string' && stockSymbol.test(code)))]
-    : Object.keys(provider.series);
+    : Object.keys({ ...provider.series, ...provider.oil });
   const requested = id === 'fugle' ? symbols.slice(0, fugleQuoteLimit) : symbols;
   const entries = await Promise.all(requested.map(async symbol =>
     [symbol, await fetchReading(id, provider.url, apiKey, symbol, signal)]));
@@ -100,7 +122,7 @@ async function fetchReading(id, endpoint, apiKey, symbol, signal) {
       if (response.status === 403) return { error: 'permission' };
       return { error: response.status === 429 ? 'limit' : 'unavailable' };
     }
-    const result = marketResult(id, await response.json());
+    const result = marketResult(id, await response.json(), symbol);
     return result ? { data: result } : { error: 'empty' };
   } catch {
     return { error: 'unavailable' };

@@ -2,6 +2,7 @@ import { apiSourceBadge, liveBadge, scheduledBadge, unlockButton, fmt, signed, c
 import { currentWeather, weatherSymbol } from './weather.js';
 import { dataAgeBadge, latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { loadWatch, WATCH_GROUPS } from './watchlist.mjs';
+import { priceTrend } from './stock-history.mjs';
 import { MARKET_PROVIDERS } from './market-providers.mjs';
 
 const watchSymbols = new Map(WATCH_GROUPS.flatMap(({ symbols }) =>
@@ -29,14 +30,14 @@ const updateLabel = date => {
 };
 const fxLabel = value => dateLabel(value) || formatUpdate(value);
 const snapshotDelay = finance => finance.intraday?.source?.match(/（([^）]*)）$/)?.[1];
-const snapshotTime = quote => {
+export const snapshotTime = quote => {
   if (!quote?.time) return '';
   if (/^\d{2}:\d{2}(?::\d{2})?$/.test(quote.time)) return quote.time;
   const instant = new Date(quote.time);
   if (!Number.isFinite(instant.getTime())) return '';
   return instant.toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
 };
-const returnPercent = quote => Number.isFinite(quote?.change) && quote.close - quote.change > 0
+export const returnPercent = quote => Number.isFinite(quote?.change) && quote.close - quote.change > 0
   ? quote.change / (quote.close - quote.change) * 100 : null;
 
 export function renderOverview({ finance: f, energy, weather }, els) {
@@ -119,6 +120,22 @@ export function renderInternational({ finnhub, fred, updatedAt, fromEnvFile = {}
   els.fredNotice.hidden = !rates.length;
 }
 
+export const watchName = ({ code, s, i, api }) => watchSymbols.get(code)?.name || s?.name || api?.name || i?.name;
+
+// 回傳 [法人, 上市淨買賣超, 上櫃淨買賣超]，單位為元。
+export function institutionNets({ institutional: inst, otcInstitutional: otc }) {
+  const netOf = (market, match) => market?.rows?.find(row => match.test(row.name))?.net;
+  const listedDealers = (inst?.rows || []).filter(row => /^自營商[（(]/.test(row.name));
+  const listedDealerTotal = netOf(inst, /^自營商(?:合計)?$/) ??
+    (listedDealers.length ? listedDealers.reduce((sum, row) => sum + (row.net ?? 0), 0) : null);
+  return [
+    ['外資', netOf(inst, /^外資及陸資/), netOf(otc, /^外資及陸資合計$/)],
+    ['投信', netOf(inst, /^投信$/), netOf(otc, /^投信$/)],
+    ['自營商', listedDealerTotal, netOf(otc, /^自營商合計$/)],
+    ['合計', netOf(inst, /^合計$/), netOf(otc, /^三大法人合計/)],
+  ];
+}
+
 export function renderFinance(f, els) {
   const taiex = f.taiexHistory?.at(-1);
   const cashDay = latestCashDay(f);
@@ -185,16 +202,7 @@ export function renderFinance(f, els) {
   const hasOtc = Boolean(otc?.rows?.length);
   const listedDate = dateLabel(inst?.date);
   const otcDate = dateLabel(otc?.date);
-  const netOf = (market, match) => market?.rows?.find(row => match.test(row.name))?.net;
-  const listedDealers = (inst?.rows || []).filter(row => /^自營商[（(]/.test(row.name));
-  const listedDealerTotal = netOf(inst, /^自營商(?:合計)?$/) ??
-    (listedDealers.length ? listedDealers.reduce((sum, row) => sum + (row.net ?? 0), 0) : null);
-  const institutions = [
-    ['外資', netOf(inst, /^外資及陸資/), netOf(otc, /^外資及陸資合計$/)],
-    ['投信', netOf(inst, /^投信$/), netOf(otc, /^投信$/)],
-    ['自營商', listedDealerTotal, netOf(otc, /^自營商合計$/)],
-    ['合計', netOf(inst, /^合計$/), netOf(otc, /^三大法人合計/)],
-  ];
+  const institutions = institutionNets(f);
   const sameDate = Boolean(hasListed && hasOtc && listedDate && listedDate === otcDate);
   const columns = [hasListed && '上市', hasOtc && '上櫃', sameDate && '合計'].filter(Boolean);
   const formatNet = value => `<td class="${cls(value)}">${value == null ? '—' : signed(value / 1e8, 1)}</td>`;
@@ -261,7 +269,7 @@ export function renderWatch(f, els, { fugle, fromEnvFile = {}, locked = {} } = {
     const change = snapshot ? (Number.isFinite(i.prevClose) ? i.price - i.prevClose : null) : s?.change;
     const date = snapshot ? intradayDay : closeDay;
     const time = snapshot ? snapshotTime(i) : '';
-    const quote = { code, listed, s, i, snapshot, price, change, date, time };
+    const quote = { code, listed, s, i, snapshot, price, change, date, time, history: f.watchHistory?.[code] ?? [] };
     const api = fugle?.[code];
     const fugleDay = marketDay(api?.date);
     if (!fugleDay || !Number.isFinite(api.price)) return quote;
@@ -284,15 +292,21 @@ export function renderWatch(f, els, { fugle, fromEnvFile = {}, locked = {} } = {
     quotes.some(quote => quote.snapshot && !quote.api) && esc(snapshotDelay(f)),
     f.retainedFrom?.otcWatch && '上櫃行情沿用前次資料',
   ].filter(Boolean).join('・') + (locked.fugle ? ` ${unlockButton('fugle', '解鎖盤中報價', '富果 Fugle')}` : '');
-  const row = ({ code, listed, s, i, snapshot, price, change, date, time, api }, referenceDay) => {
+  const row = (quote, referenceDay) => {
+    const { code, listed, s, snapshot, price, change, date, time, api } = quote;
     const base = price != null && change != null ? price - change : null;
     const symbol = esc(code);
     const reference = watchSymbols.get(code);
-    const name = reference?.name || s?.name || api?.name || i?.name;
+    const name = watchName(quote);
+    const trends = [7, 30].flatMap(days => {
+      const trend = priceTrend(quote.history, days);
+      return trend ? [`<span title="${trend.from} 至 ${trend.to} 收盤，未還原除權息">近 ${days} 天 ${percentChange(trend.percent)}</span>`] : [];
+    });
     const market = s ? (listed ? '上市' : '上櫃') : { TSE: '上市', OTC: '上櫃' }[api?.market] || '';
     return `<div class="watch-row"><div>${name ? `<strong>${esc(name)}</strong> <span class="muted">${symbol} ${market}</span>` : symbol}
         ${reference?.role ? `<div class="muted">${esc(reference.role)}</div>` : ''}
-        ${date ? `<div class="muted">${marketDateBadge(date, referenceDay, { previous: snapshot ? '較早快照' : '最近交易日' })}${time ? ` ${esc(time)}` : ''}</div>` : ''}</div>
+        ${date ? `<div class="muted">${marketDateBadge(date, referenceDay, { previous: snapshot ? '較早快照' : '最近交易日' })}${time ? ` ${esc(time)}` : ''}</div>` : ''}
+        ${trends.length ? `<div class="watch-trends muted">${trends.join('')}</div>` : ''}</div>
       <div class="price"><div><div>${fmt(price)} ${api ? apiSourceBadge(MARKET_PROVIDERS.fugle.name, '報價', { fromEnvFile: fromEnvFile.fugle }) : ''} ${snapshot ? '<small class="muted">快照</small>' : ''}</div>
         <div class="watch-change">${changeHtml(change, base)}</div></div>
         <button type="button" data-remove="${symbol}" aria-label="移除 ${symbol}">移除</button></div></div>`;
@@ -323,25 +337,34 @@ export function renderWatch(f, els, { fugle, fromEnvFile = {}, locked = {} } = {
   return groups;
 }
 
-const COMMODITIES = {
+export const COMMODITIES = {
   gold: ['黃金', '美元／盎司'], copper: ['銅', '美元／磅'], natgas: ['天然氣', '美元／MMBtu'],
   wheat: ['小麥', '美分／蒲式耳'], soybean: ['黃豆', '美分／蒲式耳'], corn: ['玉米', '美分／蒲式耳'],
 };
 const OIL_SERIES = [
   ['wti', '西德州', '#f9bd36'], ['brent', '布蘭特', '#559cff'], ['dubai', '杜拜', '#35cdb5'],
 ];
-const POWER_LIGHT = { G: '綠燈・供電充裕', Y: '黃燈・供電吃緊', O: '橘燈・供電警戒', R: '紅燈・限電警戒', B: '黑燈・限電準備' };
+export const POWER_LIGHT = { G: '綠燈・供電充裕', Y: '黃燈・供電吃緊', O: '橘燈・供電警戒', R: '紅燈・限電警戒', B: '黑燈・限電準備' };
 
 function energyDate(date, short = false) {
   const match = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(date ?? '');
   return match ? (short ? `${match[2]}/${match[3]}` : `${match[1]}/${match[2]}/${match[3]}`) : '';
 }
 
-function energyWindow(rows) {
+// 各油種的公布進度可能不同，分別取最近一筆有值的資料。
+export const latestCrude = (rows, key) => rows?.findLast(row => Number.isFinite(row[key]));
+
+export function energyWindow(rows) {
   if (!rows?.length) return [];
   const day = date => Date.parse(energyDate(date).replaceAll('/', '-') + 'T00:00:00Z');
   const cutoff = day(rows.at(-1)?.date) - 29 * 86_400_000;
   return rows.filter(row => day(row.date) >= cutoff);
+}
+
+// 台電發布時間使用民國年，如 115.12.24(四)18:00。
+export function powerDay(power) {
+  const published = /^(\d{3})\.(\d{1,2})\.(\d{1,2})/.exec(power?.publishTime ?? '');
+  return published ? `${Number(published[1]) + 1911}-${published[2].padStart(2, '0')}-${published[3].padStart(2, '0')}` : '';
 }
 
 function priceSummary(points) {
@@ -360,14 +383,15 @@ export function renderEnergy(e, els, localPreview) {
   els.energyMeta.innerHTML = `${updateLabel(e.fetchedAt)} ${scheduledBadge('能源署、中油與台電資料')}`;
   const series = OIL_SERIES.map(([key, label, color]) => {
     const points = crude.map(row => ({ x: energyDate(row.date, true), y: row[key] }));
-    return { label, color, points, ...priceSummary(points) };
+    return { label, color, points, date: latestCrude(crude, key)?.date, ...priceSummary(points) };
   });
-  els.crudeChart.innerHTML = `<h3>國際原油（美元／桶） ${dataAgeBadge(crude.at(-1)?.date, '最新 ')}</h3>` +
-    (crude.length ? `<ul class="oil-legend">${series.map(({ label, color, latest, change, high, low }) => `
+  const oilDates = [...new Set(series.map(item => item.date).filter(Boolean))];
+  els.crudeChart.innerHTML = `<h3>國際原油（美元／桶） ${oilDates.length > 1 ? '' : dataAgeBadge(lastCrudeDate, '最新 ')}</h3>` +
+    (crude.length ? `<ul class="oil-legend">${series.map(({ label, color, latest, change, high, low, date }) => `
        <li><i aria-hidden="true" style="background:${color}"></i><strong>${label}</strong>
-         <b>${fmt(latest)}</b>${percentChange(change)}<span class="muted">高 ${fmt(high)}・低 ${fmt(low)}</span></li>`).join('')}</ul>
+         <b>${fmt(latest)}</b>${percentChange(change)}<span class="muted">高 ${fmt(high)}・低 ${fmt(low)}</span>${oilDates.length > 1 ? ` ${dataAgeBadge(date, '')}` : ''}</li>`).join('')}</ul>
       ${lineChart(series, { width: 600, height: 135, highlightRange: true })}
-      <p class="muted energy-credit">${energyDate(crude[0].date)} 至 ${lastCrudeDate} ・ 圓點標示期間高低點</p>`
+      <p class="muted energy-credit">${energyDate(crude[0].date)} 至 ${lastCrudeDate} ・ 圓點標示期間高低點${e.oilSources ? `・${OIL_SERIES.filter(([key]) => e.oilSources[key]).map(([, label]) => label).join('、')}現貨來自 EIA／FRED，其餘來自能源署` : ''}</p>`
       : '<p class="muted">國際原油資料暫時無法取得</p>');
 
   const commoditySeries = Object.entries(COMMODITIES).flatMap(([code, [name, unit]]) => {
@@ -393,8 +417,6 @@ export function renderEnergy(e, els, localPreview) {
   const fuel = [...(e.cpc || [])].sort((a, b) => a.name.localeCompare(b.name, 'zh-TW', { numeric: true }));
   const fuelDates = [...new Set(fuel.map(row => row.effective).filter(Boolean))];
   const power = e.taipower;
-  const published = /^(\d{3})\.(\d{1,2})\.(\d{1,2})/.exec(power?.publishTime ?? '');
-  const powerDay = published ? `${Number(published[1]) + 1911}-${published[2].padStart(2, '0')}-${published[3].padStart(2, '0')}` : '';
   els.energyLife.innerHTML = `
     <section class="energy-fuel">
       <h3>中油牌價 <span class="muted">元／公升</span> ${fuelDates.length === 1 ? marketDateBadge(fuelDates[0], '', { short: true, prefix: '生效 ', previous: '', pill: true }) : ''}</h3>
@@ -402,7 +424,7 @@ export function renderEnergy(e, els, localPreview) {
         fuelDates.length > 1 && row.effective ? `${esc(row.effective)} 生效` : '')).join('')}</div>`
         : '<p class="muted">中油牌價暫時無法取得</p>'}
     </section>
-    <section class="energy-power">${stat(`台電預估備轉容量率 ${dataAgeBadge(powerDay, '發布 ')}`, power?.reserveRate != null ? `${fmt(power.reserveRate)}%` : '—',
+    <section class="energy-power">${stat(`台電預估備轉容量率 ${dataAgeBadge(powerDay(power), '發布 ')}`, power?.reserveRate != null ? `${fmt(power.reserveRate)}%` : '—',
       [POWER_LIGHT[power?.indicator], Number.isFinite(power?.currentLoad) && `目前用電 ${fmt(power.currentLoad, 1)} 萬瓩`,
         power?.publishTime && `發布 ${esc(power.publishTime)}`, e.retainedFrom?.taipower && '沿用前次資料'].filter(Boolean).join('・'))}</section>`;
 

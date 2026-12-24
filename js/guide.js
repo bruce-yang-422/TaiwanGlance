@@ -3,7 +3,10 @@
 import { apiSourceBadge, cls, esc, fmt, marketDirectionIcon, signed, taipeiNow } from './util.js';
 import { dataAgeBadge, latestCashDay, marketDateBadge, marketDay } from './market-time.js';
 import { AI_PROVIDERS, DEFAULT_AI_PROVIDER, guideRequest, guideResult } from './ai-providers.mjs';
+import { latestCrude } from './finance.js';
+import { AI_EXCLUDED_NEWS } from './news.js';
 import { loadSettings } from './preferences.mjs';
+import { priceTrend } from './stock-history.mjs';
 
 export const isIntraday = (n = taipeiNow()) => {
   const mins = n.getHours() * 60 + n.getMinutes();
@@ -57,7 +60,7 @@ export function guideFacts(data, { f, taiex, dataDate, snapshot, nightTradingDay
   const commodityNames = { gold: '黃金', copper: '銅', natgas: '天然氣', wheat: '小麥', soybean: '黃豆', corn: '玉米' };
   const comparable = latestGroups.filter(group => Number.isFinite(group.average));
   const groupDate = comparable.map(group => group.date).sort().at(-1);
-  const news = Object.entries(data.news?.categories || {}).map(([category, items]) => ({
+  const news = Object.entries(data.news?.categories || {}).filter(([category]) => category !== AI_EXCLUDED_NEWS).map(([category, items]) => ({
     分類: category,
     標題: items.slice(0, 5).map(item => {
       const summary = String(item.summary || '').replace(/^（[^）]*）/, '').trim().slice(0, 70);
@@ -107,13 +110,19 @@ export function guideFacts(data, { f, taiex, dataDate, snapshot, nightTradingDay
         平均漲跌幅: `${round(group.average)}%`, 盤別: group.useSnapshots ? '盤中快照' : '收盤',
         個股: group.quotes.filter(quote => quote.date === groupDate && Number.isFinite(quote.price)).map(quote => {
           const name = quote.s?.name || quote.api?.name || quote.i?.name || quote.code;
-          return `${name} ${quote.price}（${pct(quote.change, quote.price) >= 0 ? '漲' : '跌'} ${Math.abs(pct(quote.change, quote.price) ?? 0)}%）`;
+          return `${name} ${quote.price}（${pct(quote.change, quote.price) >= 0 ? '漲' : '跌'} ${Math.abs(pct(quote.change, quote.price) ?? 0)}%）${[7, 30].map(days => {
+            const trend = priceTrend(quote.history, days);
+            return trend ? `，近${days}天${trend.percent >= 0 ? '漲' : '跌'} ${round(Math.abs(trend.percent))}%` : '';
+          }).join('')}`;
         }),
       })),
     },
     能源原物料: {
       原油: crude.at(-1) && {
-        日期: crude.at(-1).date, WTI: `${crude.at(-1).wti} 美元`, 布蘭特: `${crude.at(-1).brent} 美元`, 杜拜: `${crude.at(-1).dubai} 美元`,
+        ...Object.fromEntries([['wti', 'WTI'], ['brent', '布蘭特'], ['dubai', '杜拜']].map(([key, name]) => {
+          const latest = latestCrude(crude, key);
+          return [name, latest && `${latest[key]} 美元（${marketDay(latest.date)}）`];
+        })),
         WTI近20個交易日變化: `${seriesChange(crude, 'wti', 20)}%`,
         布蘭特近5個交易日變化: `${seriesChange(crude, 'brent', 5)}%`,
       },
@@ -258,7 +267,7 @@ export function buildGuidePrompt(facts, intraday) {
     `2. 接著寫一段 2–3 句的總覽（不加標題），把各面向串成一個故事，例如大盤、法人與期貨是否指向同一方向，哪裡出現分歧。\n` +
     `3. ${sectionGuide}標題寫成 <h3>標題</h3>。\n` +
     `4. 每段 3–4 句，依序寫：(a) 關鍵數字；(b) 白話解讀，說明這個數字為什麼重要，首次出現的術語用一句括號解釋（例如融資＝投資人借錢買股、逆價差＝期貨比現貨便宜、外資期貨淨空單、賣權買權比、券資比、備轉容量率燈號）；(c) 和資料中的近 5 日、近 20 日、均量或區間比較，說明是否異常；沒有比較基準的項目就省略比較，不要寫「資料未提供」「不能據此判定」這類說明。\n` +
-    `5. 五組對照段：點名最強與最弱的組別和代表個股，並用該組的「觀察重點／解讀方式」說明這代表哪一塊經濟在動。\n` +
+    `5. 五組對照段：點名最強與最弱的組別和代表個股，有近 7 天與近 30 天漲跌時，說明當日走勢是延續還是反轉，並用該組的「觀察重點／解讀方式」說明這代表哪一塊經濟在動。\n` +
     `6. 新聞與生活段：從新聞挑 2–3 則和錢、物價、產業或日常生活最相關的，各用一句說明可能的影響面；八卦、一般社會案件，以及只是重述當日盤勢的新聞都略過，也不要評論新聞與資料之間的數字差異。\n` +
     `7. 全文約 900–1300 個中文字。直接輸出正文，不使用程式碼區塊。\n\n` +
     `【標記】用 <mark class="up">上漲、買超、增加的重點</mark>、<mark class="down">下跌、賣超、減少的重點</mark>、<mark>中性數字或提醒</mark>。每個標記是短詞並包含數字與單位，每段 2–4 個，不要整句標記。\n\n` +
@@ -358,7 +367,7 @@ async function generateGuide(data, els, { provider, profiles }, { onlyIfEmpty, f
     const { text, finishReason } = local ? payload : guideResult(provider, payload);
     if (finishReason === 'length') throw new Error('導讀未完整產生');
     if (typeof text !== 'string' || !text.trim()) throw new Error('API 未回傳導讀內容');
-    const crudeDate = marketDay(data.energy?.crude?.at(-1)?.date);
+    const crudeDate = marketDay(latestCrude(data.energy?.crude, 'wti')?.date ?? data.energy?.crude?.at(-1)?.date);
     const result = { text, generatedAt: Date.now(), dataDate: marketDay(dataDate), intraday,
       crudeDate, fromEnvFile: local && payload.fromEnvFile === true,
       sectionDates: {

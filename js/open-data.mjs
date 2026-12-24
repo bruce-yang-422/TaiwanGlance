@@ -1,4 +1,6 @@
 // 允許跨來源讀取、免權杖的公開資料。瀏覽器直接查詢，排程快照過舊時作為後備。
+import { mergeHistory, parseStockMonth, stockMonthUrl } from './stock-history.mjs';
+
 const REFRESH_INTERVAL = 30 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 
@@ -102,4 +104,25 @@ export async function loadLatestTaiex(history, force = false) {
     });
     return added.length ? [...history, ...added] : null;
   });
+}
+
+// 自行加入的上市股票不在排程快照內，直接向證交所逐月查詢，間隔請求避免過量。
+export async function loadStockHistory(code) {
+  const months = [0, 1, 2].map(offset => {
+    const day = new Date(Date.now() + 8 * HOUR);
+    day.setUTCDate(1);
+    day.setUTCMonth(day.getUTCMonth() - offset);
+    return isoDate(day);
+  });
+  let rows = [];
+  for (const month of months) {
+    const url = stockMonthUrl(code, month);
+    const cached = requests.has(url);
+    const report = await parsed(load(url), data => data);
+    if (!report) break;
+    rows = mergeHistory(rows, parseStockMonth(report));
+    if (Date.parse(rows.at(-1)?.date) - Date.parse(rows[0]?.date) >= 30 * 24 * HOUR) break;
+    if (!cached) await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  return rows;
 }

@@ -8,6 +8,7 @@ import { loadLocalEnv } from './local-env.mjs';
 import { DEFAULT_WATCH_CODES } from '../js/watchlist.mjs';
 import { WEATHER_PLACES } from '../js/cwa-weather.mjs';
 import { EARTHQUAKE_URL, airQualityUrl, taiwanEarthquakes } from '../js/open-data.mjs';
+import { mergeHistory, otcMonthUrl, parseStockMonth, stockMonthUrl, HISTORY_DAYS } from '../js/stock-history.mjs';
 import { num, parseStockCloseReport, parseBreadthReport, parseMarginReport, parseTaifexFutures, parseTaifexForeign, parseTaifexPutCall } from './market-reports.mjs';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (TaiwanGlance data fetcher)' };
@@ -150,6 +151,38 @@ async function finance() {
       if (close) watch[r.SecuritiesCompanyCode] = { name: r.CompanyName, date: rocToDate(r.Date), close, change: num(r.Change), volume: num(r.TradingShares) };
     }
     return watch;
+  });
+  await step('watchHistory', async () => { // 預設關注清單近 30 天收盤，沿用前次結果後只補缺少的月份
+    const previous = (await previousSnapshots('finance', data => Boolean(data?.watchHistory))).find(data => data?.watchHistory)?.watchHistory ?? {};
+    const histories = {};
+    let failures = 0;
+    for (const code of DEFAULT_WATCH_CODES) {
+      const listed = out.stocks?.watch?.[code];
+      const quote = listed ?? out.otcWatch?.[code];
+      const latest = listed ? out.stocks.date : quote?.date;
+      let rows = mergeHistory(previous[code] ?? [], latest ? [{ date: latest, close: quote.close, volume: Math.round(quote.volume / 1000) }] : []);
+      const end = latest ?? today;
+      const start = isoDate(ymd(new Date(Date.parse(`${end}T00:00:00`) - HISTORY_DAYS * dayMs)));
+      const known = new Set(rows.map(row => row.date));
+      const expected = (out.taiexHistory ?? []).map(row => row.date).filter(date => date >= start && date <= end && !known.has(date));
+      const months = new Set(expected.map(date => date.slice(0, 7)));
+      if (!previous[code]?.length) {
+        for (let time = Date.parse(start); time <= Date.parse(end); time += dayMs) months.add(new Date(time).toISOString().slice(0, 7));
+      }
+      for (const month of [...months].sort().reverse()) {
+        if (failures >= 3) break; // 來源拒絕連線時停止，留待下次補齊。
+        try {
+          rows = mergeHistory(parseStockMonth(await get((quote && !listed ? otcMonthUrl : stockMonthUrl)(code, month))), rows);
+          failures = 0;
+        } catch (error) {
+          failures++;
+          out.errors.push(`個股歷史 ${code} ${month}: ${error.message}`);
+        }
+        await new Promise(resolve => setTimeout(resolve, 1800)); // 證交所限制短時間大量查詢
+      }
+      if (rows.length) histories[code] = rows;
+    }
+    return histories;
   });
   if (!forPages) await step('institutional', async () => { // 三大法人買賣金額（往前找最近有資料的交易日）
     for (let i = 0; i < 7; i++) {
@@ -312,13 +345,22 @@ function rssPlainText(value) {
     .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, key) => rssEntities[key])
     .replace(/\s+/g, ' ').trim();
 }
-function parseRss(xml, category) {
+// 不同媒體報導同一事件時標題多有重疊，以雙字詞重疊比例判斷。
+const titlePairs = title => {
+  const text = title.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
+  return new Set(Array.from({ length: Math.max(0, text.length - 1) }, (_, index) => text.slice(index, index + 2)));
+};
+function similarTitles(a, b) {
+  const shared = [...a].filter(pair => b.has(pair)).length;
+  return shared >= 5 && shared / Math.min(a.size, b.size) >= 0.45;
+}
+function parseRss(xml, category, source = '中央通訊社') {
   const items = [];
   for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
     const g = tag => (m[1].match(new RegExp(`<${tag}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${tag}>`)) || [])[1]?.trim();
     items.push({
       title: g('title'), link: g('feedburner:origLink') || g('link'), pubDate: g('pubDate'),
-      summary: rssPlainText(g('description')), category, source: '中央通訊社',
+      summary: rssPlainText(g('description')), category, source,
     });
   }
   for (const m of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) { // 公視 Atom
@@ -342,17 +384,26 @@ function parseRss(xml, category) {
   });
 }
 async function news() {
-  const feeds = { 政治: 'politics', 國際: 'intworld', 社會: 'social', 產經: 'finance' };
+  const feeds = {
+    政治: ['politics'], 國際: ['intworld'], 社會生活: ['social', 'lifehealth'], 產經: ['finance', 'technology'],
+  };
   const out = { fetchedAt: now.toISOString(), categories: {}, errors: [] };
   const byTime = (a, b) => (Date.parse(b.pubDate) || 0) - (Date.parse(a.pubDate) || 0);
   const newsByCategory = {};
-  for (const [cat, slug] of Object.entries(feeds)) {
-    try {
-      let items = parseRss(await get(`https://feeds.feedburner.com/rsscna/${slug}`, 'text'), cat)
-        .filter(i => !EXCLUDE.test(i.title));
-      if (cat === '國際') items = items.filter(i => INTL_KEEP.test(i.title));
-      newsByCategory[cat] = items.sort(byTime);
-    } catch (e) { out.errors.push(`${cat}: ${e.message}`); newsByCategory[cat] = []; }
+  const load = async (name, url) => {
+    try { return parseRss(await get(url, 'text'), '', name).filter(i => !EXCLUDE.test(i.title)); }
+    catch (e) { out.errors.push(`${name}: ${e.message}`); return []; }
+  };
+  for (const [cat, slugs] of Object.entries(feeds)) {
+    newsByCategory[cat] = [];
+    for (const slug of slugs) {
+      try {
+        let items = parseRss(await get(`https://feeds.feedburner.com/rsscna/${slug}`, 'text'), cat)
+          .filter(i => !EXCLUDE.test(i.title));
+        if (cat === '國際') items = items.filter(i => INTL_KEEP.test(i.title));
+        newsByCategory[cat].push(items.sort(byTime));
+      } catch (e) { out.errors.push(`${cat}（${slug}）: ${e.message}`); }
+    }
   }
   let pts = [];
   if (!forPages) {
@@ -362,22 +413,39 @@ async function news() {
     } catch (e) { out.errors.push(`公視: ${e.message}`); }
   }
   const seen = new Set();
-  const take = (items, limit) => {
-    const selected = [];
-    for (const item of items) {
-      if (seen.has(item.link)) continue;
-      seen.add(item.link);
-      selected.push(item);
-      if (selected.length === limit) break;
-    }
-    return selected;
+  const chosen = [];
+  const claim = item => {
+    if (seen.has(item.link)) return false;
+    const pairs = titlePairs(item.title);
+    if (chosen.some(other => other.source !== item.source && similarTitles(other.pairs, pairs))) return false;
+    seen.add(item.link);
+    chosen.push({ source: item.source, pairs });
+    return true;
   };
-  const cnaNews = Object.values(newsByCategory).flat().sort(byTime);
-  const ptsHighlights = take(pts, 6);
-  out.categories['焦點'] = [...ptsHighlights, ...take(cnaNews, 12 - ptsHighlights.length)].sort(byTime);
-  for (const [cat, items] of Object.entries(newsByCategory)) {
-    out.categories[cat] = take(items, 10);
+  // 各來源輪流取一則，避免更新較慢的來源被擠掉，也讓不足的則數由其他來源補上。
+  const take = (sources, limit) => {
+    const queues = sources.map(items => [...items]);
+    const selected = [];
+    while (selected.length < limit && queues.some(queue => queue.length)) {
+      for (const queue of queues) {
+        while (queue.length && selected.length < limit) {
+          const item = queue.shift();
+          if (claim(item)) { selected.push(item); break; }
+        }
+      }
+    }
+    return selected.sort(byTime);
+  };
+  const cnaNews = Object.values(newsByCategory).flat(2).sort(byTime);
+  const ptsHighlights = take([pts], 6);
+  out.categories['焦點'] = [...ptsHighlights, ...take([cnaNews], 12 - ptsHighlights.length)].sort(byTime);
+  for (const [cat, sources] of Object.entries(newsByCategory)) {
+    out.categories[cat] = take(sources, sources.length > 1 ? 16 : 10);
   }
+  // 報導者採 CC BY-NC-ND 3.0 TW，只列原標題與連結，不改寫摘要。
+  const reporter = await load('報導者', 'https://public.twreporter.org/rss/twreporter-rss.xml');
+  out.categories['深度'] = take([reporter.sort(byTime)], 6)
+    .map(({ title, link, pubDate, source }) => ({ title, link, pubDate, source, license: 'CC BY-NC-ND 3.0 TW' }));
   return out;
 }
 
@@ -490,9 +558,7 @@ const retainedFields = {
   },
 };
 
-async function retainPrevious(data, name) {
-  const missing = Object.entries(retainedFields[name] ?? {}).filter(([, usable]) => !usable(data));
-  if (!missing.length) return;
+async function previousSnapshots(name, ...usable) {
   const file = `${name}.json`;
   const snapshots = [];
   if (forPages && publishedPages) {
@@ -502,12 +568,18 @@ async function retainPrevious(data, name) {
     } catch { /* 本次無法讀取已發布的資料，改試倉庫內的初始快照。 */ }
   }
   for (const folder of (forPages ? [bundledDataDir] : [localDataDir, bundledDataDir])) {
-    if (missing.every(([, usable]) => snapshots.some(usable))) break;
+    if (usable.every(check => snapshots.some(check))) break;
     try {
       snapshots.push(JSON.parse(await readFile(new URL(file, folder), 'utf8')));
     } catch { /* 沒有本機快照時保留原始抓取結果。 */ }
   }
+  return snapshots;
+}
 
+async function retainPrevious(data, name) {
+  const missing = Object.entries(retainedFields[name] ?? {}).filter(([, usable]) => !usable(data));
+  if (!missing.length) return;
+  const snapshots = await previousSnapshots(name, ...missing.map(([, usable]) => usable));
   // 只沿用允許發布的指定欄位，保留最早抓取時間，避免累次展延舊資料。
   for (const [key, usable] of missing) {
     const previous = snapshots.find(usable);

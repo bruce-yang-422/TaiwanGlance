@@ -350,6 +350,7 @@ mark { padding: 0 3px; border-radius: 3px; background: var(--hl); color: var(--t
 .watch-row .price { display: flex; align-items: center; gap: 5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .watch-row .price > div { text-align: right; }
 .watch-change { font-size: 12px; }
+.watch-trends { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; }
 .watch-row button { flex: none; white-space: nowrap; font-size: 12px; padding: 3px 7px; }
 #watchEdit, #guideRerun { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; }
 #watchEdit::before, #guideRerun::before { content: ''; width: 18px; height: 18px; background: currentColor; mask: url('../icons/edit.svg') center / contain no-repeat; }
@@ -581,6 +582,23 @@ dialog .guide-setting { display: flex; align-items: center; gap: 8px; cursor: po
 .settings-reset { border-color: color-mix(in srgb, var(--up) 55%, var(--border)); color: var(--up); }
 #settingsActions .settings-reset { margin-inline-end: auto; }
 .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#exportDialog fieldset { min-inline-size: 0; margin: 12px 0 0; padding: 0; border: 0; }
+#exportDialog h2 { margin: 0; font-size: 18px; }
+#exportDialog p { margin: 5px 0 0; }
+#exportDialog legend { padding: 0 0 5px; font-size: 13px; font-weight: 650; }
+#exportDialog label { display: flex; align-items: center; gap: 9px; margin: 0; cursor: pointer; }
+#exportDialog input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+#exportDialog .export-formats label { padding: 8px 11px; border: 1px solid var(--border); border-radius: 9px; }
+#exportDialog .export-formats label + label { margin-top: 6px; }
+.export-formats label:has(:checked) { border-color: var(--accent); background: var(--card2); }
+.export-formats small { display: block; font-size: 12px; }
+.export-sections { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.export-sections label:has(:disabled) { opacity: .5; }
+#exportPreviewBox { margin-top: 12px; }
+#exportPreviewBox summary { cursor: pointer; }
+#exportPreview { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card2); color: var(--text); font: 12px/1.5 ui-monospace, monospace; resize: vertical; }
+.export-close { margin-inline-end: auto; }
+#exportCopy { border-color: var(--accent); background: var(--accent); color: #231908; font-weight: 750; }
 .weather-places { margin: 0; gap: 4px; }
 .weather-places button { padding: 3px 9px; font-size: 13px; }
 .market-source-notice { margin: 8px 0 0; font-size: 12px; }

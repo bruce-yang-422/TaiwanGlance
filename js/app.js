@@ -6,9 +6,11 @@ import { GUIDE_CACHE_KEY, cancelGuide, isIntraday, renderGuide, renderGuideCompa
 import { AI_PROVIDERS } from './ai-providers.mjs';
 import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES, cwaTownUrl, loadCwaHourly, validCwaKey } from './cwa-weather.mjs';
 import { SETTINGS_KEY, defaultSettings, exportPreferences, importPreferences, loadSettings, saveSettings } from './preferences.mjs';
-import { applyOpenWeather, loadLatestTaiex, loadOpenWeather } from './open-data.mjs';
+import { applyOpenWeather, loadLatestTaiex, loadOpenWeather, loadStockHistory } from './open-data.mjs';
 import { clearMarketKeys, focusMarketSetting, marketReadings, readMarketSettings, refreshMarketData, showMarketSettings } from './market-data.js';
 import { readDashboardData, setupPwa } from './pwa.js';
+import { openExport } from './export-dialog.js';
+import { withSpotOil } from './market-providers.mjs';
 import { esc, taipeiNow } from './util.js';
 import { defaultWatch, loadWatch, saveWatch, WATCH_GROUPS } from './watchlist.mjs';
 
@@ -49,7 +51,8 @@ function updateSources({ finance, news, energy, weather }) {
     mis: snapshot.startsWith('證交所'),
     'yahoo-snapshot': snapshot.startsWith('Yahoo Finance'),
     'yahoo-commodities': Object.values(energy.commodities ?? {}).some(rows => rows?.length),
-    pts: Object.values(news.categories ?? {}).some(items => items.some(item => item.source === '公視')),
+    ...Object.fromEntries(Object.entries({ pts: '公視', twreporter: '報導者' }).map(([id, name]) =>
+      [id, Object.values(news.categories ?? {}).some(items => items.some(item => item.source === name))])),
     cwa: weather.source === '中央氣象署' || (!weather.source && Boolean(weather.cwaTownUrl)),
     'cwa-api': weather.forecast?.hourly?.source === 'cwa-opendata',
     'open-meteo-weather': weather.source === 'Open-Meteo' || Boolean(weather.live?.current || weather.live?.hourly || weather.live?.daily),
@@ -59,6 +62,7 @@ function updateSources({ finance, news, energy, weather }) {
 
 const localPreview = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 let cache = null;
+let publishedEnergy; // 能源署等排程資料，FRED 停用時還原
 let lastRead = 0;
 let refreshing = false;
 let usingSnapshots = false;
@@ -68,6 +72,7 @@ let guideEnabled = false;
 let guideRequested = false;
 const guideCard = $('guideCard');
 const refreshButton = $('refreshBtn');
+const exportButton = $('exportBtn');
 const dataWorkflow = $('dataWorkflow');
 const connectionStatus = $('connectionStatus');
 
@@ -86,8 +91,11 @@ let returningFromWorkflow = false;
 dataWorkflow.onclick = () => { returningFromWorkflow = true; };
 const cwaForecasts = new Map();
 let activeCwaKey = '';
+let watchGroups = [];
+let shownWeather;
 function paintWatch(finance, readings = marketReadings()) {
-  renderGuideComparison(renderWatch(finance, els, readings), els);
+  watchGroups = renderWatch(finance, els, readings);
+  renderGuideComparison(watchGroups, els);
 }
 
 function updateMarketView(id) {
@@ -96,6 +104,12 @@ function updateMarketView(id) {
     if (cache) paintWatch(cache.finance, readings);
   } else {
     renderInternational(readings, els);
+    if (id === 'fred' && cache) {
+      cache.energy = withSpotOil(publishedEnergy, readings.fred);
+      renderEnergy(cache.energy, els, localPreview);
+      const settings = loadSettings();
+      paintWeather(settings, cwaForecasts.get(settings.weatherPlace));
+    }
   }
 }
 
@@ -139,6 +153,8 @@ function paintWeather({ weatherPlace, cwaApiKey }, entry) {
   for (const button of weatherPlaces.children) button.setAttribute('aria-pressed', button.value === weatherPlace);
   renderOverview({ ...cache, weather }, els);
   renderWeather(weather, els);
+  shownWeather = weather;
+  exportButton.disabled = false;
   paintObservedRain(weatherPlace);
   updateSources({ ...cache, weather });
 }
@@ -267,7 +283,9 @@ async function refresh(force = false) {
     if (navigator.onLine) refreshMarketData(loadSettings(), updateMarketView, force);
     const results = await Promise.all(
       ['finance', 'news', 'energy', 'weather'].map(name => readDashboardData(name, localPreview)));
-    const [finance, news, energy, weather] = results.map(result => result.data);
+    const [finance, news, , weather] = results.map(result => result.data);
+    publishedEnergy = results[2].data;
+    const energy = withSpotOil(publishedEnergy, marketReadings().fred);
     usingSnapshots = results.some(result => result.fromSnapshot);
     readFailed = false;
     cache = { finance, news, energy, weather, rainObservations: cache?.rainObservations };
@@ -306,6 +324,24 @@ async function refresh(force = false) {
 }
 
 refreshButton.onclick = () => refresh(true);
+// 自行加入的上市股票沒有預抓走勢，匯出時再補，最多 10 檔。
+async function addMissingHistory(quotes) {
+  const snapshot = cache;
+  for (const { code } of quotes) {
+    const rows = await loadStockHistory(code);
+    if (rows.length) (snapshot.finance.watchHistory ??= {})[code] = rows;
+  }
+  if (snapshot === cache) paintWatch(snapshot.finance);
+  return watchGroups;
+}
+exportButton.onclick = () => {
+  const missing = navigator.onLine
+    ? watchGroups.flatMap(group => group.quotes).filter(quote => quote.listed && !quote.history.length).slice(0, 10) : [];
+  openExport({
+    ...cache, weather: shownWeather, groups: watchGroups, readings: marketReadings(),
+    rain: cache.rainObservations?.[loadSettings().weatherPlace],
+  }, missing.length ? addMissingHistory(missing) : null);
+};
 
 // 關注清單增刪（存 localStorage）
 const watchForm = $('watchAdd');

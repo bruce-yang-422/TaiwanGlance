@@ -41,13 +41,14 @@ The frontend uses plain HTML, CSS, and native ES modules with no build step and 
   - **Futures**: Front-month day and night quotes for TAIEX (TX), Electronics (TE), and Finance (TF) futures alongside foreign futures positioning and put/call ratios.
   - **Global Links (Optional)**: TSMC ADR (`TSM`), NVIDIA (`NVDA`), and the semiconductor ETF (`SOXX`) via Finnhub; US 10-year Treasury yield (`DGS10`) and broad US dollar index (`DTWEXBGS`) via FRED in local preview.
   - Wide viewports (`min-width: 1500px` and `min-aspect-ratio: 3/2`) automatically expand into a three-column dashboard.
-- **Watchlist** — 22 default tickers organized into 5 macro themes (Exports & AI Engine, Manufacturing Cycle, Trade & Logistics, Domestic Consumption & Inflation, Capital & Risk Appetite), with per-group average returns. Toggle edit mode via the header icon button to add or remove tickers stored in `localStorage`. When Fugle is enabled, the app fetches intraday snapshots for up to 60 watchlist symbols with trade timestamps, falling back to official closing prices when no newer quote is available.
-- **Curated News** — Central News Agency (CNA) RSS feeds (Politics, World, Society, Business) plus Public Television Service (PTS) in local mode. Articles are deduplicated across categories by normalized URL, gossip and lottery draws are filtered out, and World headlines are kept only when matching curated keywords. Stories are automatically tagged for watched tickers, policy terms (export controls, rate hikes/cuts, tariffs), and local areas (Taishan, Wugu). Each tab shows 9 items by default with an expandable overflow list linking back to the source.
-- **Energy & Commodities** — 30-day multi-line chart for WTI, Brent, and Dubai crude oil; CPC retail gasoline and diesel prices; and Taipower's estimated operating reserve margin indicator. Local mode also renders 30-day commodity futures sparklines (gold, copper, natural gas, wheat, soybeans, corn) and highlights the largest mover (public Pages links out to Yahoo Finance instead). When AI briefings are enabled, the energy section is mirrored inside a collapsible panel here.
+- **Watchlist** — 22 default tickers organized into 5 macro themes (Exports & AI Engine, Manufacturing Cycle, Trade & Logistics, Domestic Consumption & Inflation, Capital & Risk Appetite), with per-group average returns. Toggle edit mode via the header icon button to add or remove tickers stored in `localStorage`. When Fugle is enabled, the app fetches intraday snapshots for up to 60 watchlist symbols with trade timestamps, falling back to official closing prices when no newer quote is available. Each ticker also shows its 7-day and 30-day change (exchange closing prices, not adjusted for dividends).
+- **Curated News** — Central News Agency (CNA) RSS feeds (Politics, World, Society & Lifestyle, Business including Technology) plus The Reporter (in-depth tab; CC BY-NC-ND 3.0 TW, titles and links only, excluded from AI briefings and exports). Local mode adds Public Television Service (PTS). Similar headlines from different outlets are merged. Articles are deduplicated across categories by normalized URL, gossip and lottery draws are filtered out, and World headlines are kept only when matching curated keywords. Stories are automatically tagged for watched tickers, policy terms (export controls, rate hikes/cuts, tariffs), and local areas (Taishan, Wugu). Each tab shows 9 items by default with an expandable overflow list linking back to the source.
+- **Energy & Commodities** — 30-day multi-line chart for WTI, Brent, and Dubai crude oil (with FRED enabled locally, WTI and Brent prefer EIA spot prices fetched hourly with the other FRED indicators; Dubai stays with Taiwan's Energy Administration); CPC retail gasoline and diesel prices; and Taipower's estimated operating reserve margin indicator. Local mode also renders 30-day commodity futures sparklines (gold, copper, natural gas, wheat, soybeans, corn) and highlights the largest mover (public Pages links out to Yahoo Finance instead). When AI briefings are enabled, the energy section is mirrored inside a collapsible panel here.
 - **Weather & Environment** — Switch between Taishan and Luzhou districts in New Taipei City. Displays current conditions, apparent temperature, humidity, sunrise/sunset, UV index, 3-hour precipitation probability bars (when CWA OpenData hourly data is available, otherwise falling back to daytime probability), observed rainfall (querying CWA rain stations `C1AI60`/`C0AD30` for 1h/3h/24h totals via `/api/weather-rain` in local mode, or falling back to township 1h observations), a 12-hour temperature and feels-like curve, a 7-day forecast, Air Quality (US AQI, PM2.5, PM10), and M3.5+ earthquakes near Taiwan over the past 7 days.
 - **Live Traffic Cameras** — Three New Taipei City CCTV HLS streams (Taishan, Wugu, Luzhou). Streams connect lazily via `IntersectionObserver` when scrolled into view (or only on manual click if `prefers-reduced-motion` is enabled) and support reload and enlarged modal viewing.
 - **Tear-Off Calendar** — Gregorian date, ROC year, weekday, Chinese lunar date (mapped in code to stems, branches, and Chinese numerals to avoid inconsistent mobile `Intl` output), solar terms, and a compact monthly calendar.
 - **AI Briefing (Optional, Off by Default)** — Generates a plain-language briefing from the day's market, energy, and news data alongside the five-group watchlist comparison bar chart, published night futures note, and 95-octane fuel price reminder. Uses Taiwan's color convention (red up, green down) and strictly avoids investment advice or predictions. Switches automatically to a midday edition on weekdays between 09:00 and 13:30 (Asia/Taipei).
+- **Data Export** — The **匯出** (Export) button copies or downloads the dashboard data by section (market, watchlist, energy, news, weather). **AI 語音報告** adds a prompt for turning the data into a spoken briefing with ChatGPT or another LLM; Both include 7-day and 30-day trends for every watchlist ticker; **Excel（CSV）** also includes daily closes and volumes and pastes straight into spreadsheet columns; JSON is also available. Exports never contain API keys, and nothing is sent to external services automatically.
 - **Settings Backup** — Export or import preferences and the watchlist as `taiwanglance-settings.json`, with an opt-in checkbox to include API keys.
 - **PWA & Offline Support** — Installable to desktop or home screen via the **安裝 App** button (with Safari Add-to-Home-Screen / Add-to-Dock guidance on Apple platforms). `sw.js` caches the app shell, while `js/pwa.js` caches the latest valid JSON datasets in Cache Storage for offline viewing. When a new deployment is ready, an **套用新版** button prompts reload. Light and dark themes follow the OS preference.
 
@@ -121,6 +122,9 @@ TaiwanGlance/
 │   ├── preferences.mjs               # Settings persistence, schema validation, JSON import/export
 │   ├── watchlist.mjs                 # Default watchlist groups and localStorage helpers
 │   ├── open-data.mjs                 # Keyless browser-direct sources: Open-Meteo, USGS, TWSE index fallback
+│   ├── stock-history.mjs             # Daily close parsing and 7/30-day trend calculation
+│   ├── export-data.mjs               # Export records plus CSV, JSON, and AI voice-briefing formats
+│   ├── export-dialog.js              # Export dialog, clipboard, and file downloads
 │   ├── market-time.js                # Trading-day helpers and data-age badges
 │   └── util.js                       # Number formatting, API source badges, SVG charts
 ├── scripts/
@@ -186,7 +190,7 @@ Local scripts load optional `TaiwanGlance.env` and `.env` files from the reposit
 | `CWA_API_KEY` | CWA OpenData key (`CWA-…`) for Taishan/Luzhou hourly forecasts and local rain station observations |
 | `FUGLE_API_KEY` | Fugle market data token for watchlist intraday snapshots (up to 60 symbols) |
 | `FINNHUB_API_KEY` | Finnhub token for `TSM`, `NVDA`, and `SOXX` quotes |
-| `FRED_API_KEY` | FRED API v1 key (32 lowercase alphanumeric chars) for `DGS10` and `DTWEXBGS` (local preview only) |
+| `FRED_API_KEY` | FRED API v1 key (32 lowercase alphanumeric chars) for `DGS10`, `DTWEXBGS`, `DCOILWTICO`, and `DCOILBRENTEU` (local preview only) |
 
 ### In-App Settings
 
@@ -270,7 +274,7 @@ The workflow requires only `contents: read` and never commits fetched data back 
 | Air quality | Open-Meteo Air Quality (CAMS, CC BY 4.0) |
 | Earthquakes | U.S. Geological Survey (USGS) |
 | Live traffic cameras | New Taipei City Transportation Department CCTV HLS streams |
-| Global links & intraday watchlist quotes (optional) | Fugle, Finnhub, FRED (`DGS10`, `DTWEXBGS`) |
+| Global links & intraday watchlist quotes (optional) | Fugle, Finnhub, FRED (`DGS10`, `DTWEXBGS`, `DCOILWTICO`, `DCOILBRENTEU`) |
 
 Active source links are listed dynamically in the page footer while unused optional sources stay hidden. All figures are for informational purposes only and do not constitute investment advice.
 
