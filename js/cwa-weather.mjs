@@ -7,6 +7,12 @@ export const WEATHER_PLACES = {
 };
 export const DEFAULT_WEATHER_PLACE = 'taishan';
 export const cwaTownUrl = place => `${CWA_ORIGIN}/V8/C/W/Town/Town.html?TID=${place.townId}`;
+export const SCENIC_PLACES = {
+  E070: '三芝遊客中心',
+  E071: '白沙灣遊客中心',
+  E072: '金山遊客中心',
+};
+export const cwaScenicUrl = pid => `${CWA_ORIGIN}/V8/C/L/NatScenic/NatScenic.html?PID=${pid}`;
 export const validCwaKey = value => typeof value === 'string' && /^CWA-[A-Za-z0-9-]+$/.test(value);
 
 export function numberOrNull(value) {

@@ -1,7 +1,7 @@
 import { renderCalendar } from './calendar.js';
 import { renderOverview, renderFinance, renderEnergy, renderInternational, renderWatch } from './finance.js';
 import { renderNews } from './news.js';
-import { renderWeather, taipeiStamp } from './weather.js';
+import { renderWeather, setupScenicForecasts, taipeiStamp } from './weather.js';
 import { GUIDE_CACHE_KEY, cancelGuide, isIntraday, renderGuide, renderGuideComparison, renderGuideContext, renderSavedGuide } from './guide.js';
 import { AI_PROVIDERS } from './ai-providers.mjs';
 import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES, cwaTownUrl, loadCwaHourly, validCwaKey } from './cwa-weather.mjs';
@@ -21,6 +21,10 @@ const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight
   'crudeChart','commodities','energyLife','newsMeta','newsTabs','newsList','weatherMeta','weatherNow','weatherOutlook',
   'hourlyChart','weatherRain','weekCards','aqiLine','quakeLine','updatedAt'].map(id => [id, $(id)]));
 const optionalSources = $('sources').querySelectorAll('[data-source]');
+const updateScenic = setupScenicForecasts({
+  disclosure: $('weatherScenic'),
+  places: $('scenicPlaces'), periods: $('scenicPeriods'), dateField: $('scenicDateField'), dateSelect: $('scenicDate'),
+});
 const weatherPlaces = $('weatherPlaces');
 weatherPlaces.replaceChildren(...Object.entries(WEATHER_PLACES).map(([id, place]) => {
   const button = document.createElement('button');
@@ -117,7 +121,6 @@ function paintWeather({ weatherPlace, cwaApiKey }, entry) {
   if (entry?.hourly) weather.forecast = { ...weather.forecast, hourly: entry.hourly };
   weather = applyOpenWeather(weather, openWeather.get(weatherPlace), taipeiStamp());
   weather.cwaLocked = !cwaApiKey && weather.forecast?.hourly?.source !== 'cwa-opendata';
-  $('weatherTitle').textContent = `氣象環境・${place.name}`;
   $('cwaSource').href = weather.cwaTownUrl;
   $('cwaSource').textContent = `中央氣象署${place.name}預報`;
   // 未傳入狀態的重繪（例如即時天氣更新）也要保留環境檔金鑰的說明。
@@ -261,6 +264,7 @@ async function refresh(force = false) {
     usingSnapshots = results.some(result => result.fromSnapshot);
     readFailed = false;
     cache = { finance, news, energy, weather };
+    updateScenic(weather.scenic);
     showConnectionStatus();
     if (/^[\w.-]+\/[\w.-]+$/.test(finance.refreshRepository ?? '')) {
       dataWorkflow.href = `https://github.com/${finance.refreshRepository}/actions/workflows/update-data.yml`;

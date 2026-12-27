@@ -3,7 +3,7 @@
 // 本機輸出 data/local/*.json。使用 Node 22+ 時可從環境變數檔讀取中央氣象署授權碼。
 // 執行：node scripts/fetch-data.mjs
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
-import { loadCwaWeather } from './cwa-weather.mjs';
+import { loadCwaScenicForecasts, loadCwaWeather } from './cwa-weather.mjs';
 import { loadLocalEnv } from './local-env.mjs';
 import { DEFAULT_WATCH_CODES } from '../js/watchlist.mjs';
 import { DEFAULT_WEATHER_PLACE, WEATHER_PLACES } from '../js/cwa-weather.mjs';
@@ -537,15 +537,17 @@ async function weather() {
     if (air.error) forecast.errors.push(`aqi: ${air.error.message}`);
     return { ...forecast, aqi: air.aqi };
   }
-  const [districts, seismic] = await Promise.all([
+  const [districts, seismic, scenic] = await Promise.all([
     Promise.all(Object.entries(WEATHER_PLACES).map(async ([id, place]) => [id, await district(place)])),
     earthquakes().then(earthquakes => ({ earthquakes }), error => ({ error })),
+    loadCwaScenicForecasts(get, now).catch(error => ({ errors: [error.message] })),
   ]);
   const { [DEFAULT_WEATHER_PLACE]: main, ...locations } = Object.fromEntries(districts);
   const errors = [...main.errors, ...Object.entries(locations).flatMap(([id, { errors: failed }]) =>
     failed.map(error => `${WEATHER_PLACES[id].name} ${error}`))];
   if (seismic.error) errors.push(`earthquakes: ${seismic.error.message}`);
-  return { fetchedAt: now.toISOString(), ...main, locations, earthquakes: seismic.earthquakes, errors };
+  errors.push(...scenic.errors.map(error => `國家風景區：${error}`));
+  return { fetchedAt: now.toISOString(), ...main, locations, earthquakes: seismic.earthquakes, scenic: scenic.forecasts, errors };
 }
 
 // 公開部署只讀 dist/data，避免把倉庫裡的個人版快照混入 Pages。

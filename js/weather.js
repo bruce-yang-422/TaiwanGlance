@@ -1,5 +1,6 @@
 import { apiSourceBadge, esc, fmt, liveBadge, unlockButton } from './util.js';
 import { renderTemperatureChart, temperatureColor } from './weather-chart.js';
+import { SCENIC_PLACES, cwaScenicUrl } from './cwa-weather.mjs';
 
 // WMO weather_code -> 圖示與中文
 const WMO = c =>
@@ -134,6 +135,86 @@ function renderRainForecast(forecast, now) {
     : '<p class="muted">暫無降雨機率預報</p>');
 }
 
+function scenicHours(hourly, start) {
+  const end = taipeiTime(start) + 72 * HOUR;
+  return hourly?.time?.flatMap((time, index) =>
+    time >= start && taipeiTime(time) < end && Number.isFinite(hourly.temperature_2m?.[index])
+      ? [{ time, index }] : []) ?? [];
+}
+
+function renderScenicHours(hourly, hours, date) {
+  const day = hours.filter(({ time }) => time.startsWith(date));
+  if (!day.length) return '<p class="weather-empty muted">分時預報暫時無法取得</p>';
+  const intervals = day.filter(({ time }) => Number(time.slice(11, 13)) % 3 === 0);
+  return (intervals.length ? intervals : day).map(({ time, index }) => {
+    const temperature = hourly.temperature_2m[index];
+    const apparent = hourly.apparent_temperature?.[index];
+    const [icon, description] = conditions(hourly, index);
+    return `<div class="scenic-hour">
+      <time datetime="${esc(time)}+08:00">${esc(time.slice(11, 16))}</time>
+      <div class="scenic-hour-temperature">${weatherSymbol(icon)}
+        <strong style="color:${temperatureColor(temperature)}">${degrees(temperature)}</strong></div>
+      <span class="scenic-hour-description">${esc(description)}</span>
+      ${Number.isFinite(apparent) ? `<span class="muted">體感 ${degrees(apparent)}</span>` : ''}
+    </div>`;
+  }).join('');
+}
+
+export function setupScenicForecasts({ disclosure, places, periods, dateField, dateSelect }) {
+  places.innerHTML = Object.entries(SCENIC_PLACES).map(([id, name]) =>
+    `<li><a href="${cwaScenicUrl(id)}" target="_blank" rel="noopener" aria-label="${esc(name)}中央氣象署完整預報">${esc(name)}</a>
+      <div class="weather-scenic-forecast" data-scenic="${id}"></div></li>`).join('');
+  const cards = [...places.querySelectorAll('[data-scenic]')];
+  const buttons = [...periods.querySelectorAll('button')];
+  let forecasts;
+  let period = 'hourly';
+
+  function paint() {
+    if (!disclosure.open) return;
+    const now = taipeiStamp();
+    const today = now.slice(0, 10);
+    const start = now.slice(0, 13) + ':00';
+    const showHours = period === 'hourly';
+    const entries = cards.map(card => {
+      const forecast = forecasts?.[card.dataset.scenic];
+      const hourly = forecast?.hourly ?? forecast;
+      return { card, forecast, hourly, hours: showHours ? scenicHours(hourly, start) : [] };
+    });
+
+    dateField.hidden = true;
+    if (showHours) {
+      const dates = [...new Set(entries.flatMap(({ hours }) => hours.map(({ time }) => time.slice(0, 10))))].sort();
+      const selection = dateSelect.value;
+      dateSelect.replaceChildren(...dates.map(date => {
+        const label = date.slice(5).split('-').map(Number).join('/');
+        return new Option(date === today ? `今天 ${label}` : label, date);
+      }));
+      if (dates.includes(selection)) dateSelect.value = selection;
+      dateField.hidden = !dates.length;
+    }
+
+    for (const { card, forecast, hourly, hours } of entries) {
+      card.classList.toggle('week', !showHours);
+      card.classList.toggle('scenic-hours', showHours);
+      card.innerHTML = showHours ? renderScenicHours(hourly, hours, dateSelect.value) : renderWeeklyForecast(forecast, today);
+    }
+  }
+
+  for (const button of buttons) {
+    button.onclick = () => {
+      period = button.value;
+      for (const option of buttons) option.setAttribute('aria-pressed', option === button);
+      paint();
+    };
+  }
+  dateSelect.onchange = paint;
+  disclosure.addEventListener('toggle', paint);
+  return data => {
+    forecasts = data;
+    paint();
+  };
+}
+
 export function renderWeather(w, els) {
   const f = w.forecast;
   const now = taipeiStamp();
@@ -197,22 +278,24 @@ export function renderWeather(w, els) {
     + (w.cwaLocked ? unlockButton('cwa', '解鎖逐 3 小時降雨機率', '中央氣象署 CWA') : '');
   els.hourlyChart.innerHTML = renderTemperatureChart(slots);
 
-  if (!daily?.time?.some(date => date >= dateToday)) {
-    els.weekCards.innerHTML = '<p class="weather-empty">一週預報暫時無法取得</p>';
-    return;
-  }
+  els.weekCards.innerHTML = renderWeeklyForecast(f, dateToday);
+}
+
+function renderWeeklyForecast(forecast, dateToday) {
+  const daily = forecast?.daily;
+  if (!daily?.time?.some(date => date >= dateToday)) return '<p class="weather-empty muted">一週預報暫時無法取得</p>';
   const highs = daily.temperature_2m_max, lows = daily.temperature_2m_min;
   const temperatures = [...highs, ...lows].filter(Number.isFinite);
   const weekMin = Math.min(...temperatures);
   const span = Math.max(...temperatures) - weekMin || 1;
-  els.weekCards.innerHTML = daily.time.map((date, i) => {
+  return daily.time.map((date, i) => {
     if (date < dateToday) return '';
     const d = new Date(date + 'T00:00:00');
     const [ic, ds] = conditions(daily, i);
     const hasRange = Number.isFinite(lows[i]) && Number.isFinite(highs[i]);
     const left = (lows[i] - weekMin) / span * 100;
     const width = (highs[i] - lows[i]) / span * 100;
-    const probability = f.outlook?.[date]?.rainProbability;
+    const probability = forecast.outlook?.[date]?.rainProbability;
     return `<div class="day-card ${date === dateToday ? 'today' : ''}">
       <time class="date" datetime="${esc(date)}">${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}</time>
       ${weatherSymbol(ic)}<div class="desc">${esc(ds)}</div>

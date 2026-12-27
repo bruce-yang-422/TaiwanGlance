@@ -1,4 +1,4 @@
-import { WEATHER_PLACES, cwaTownUrl, loadCwaHourly, numberOrNull, validCwaKey } from '../js/cwa-weather.mjs';
+import { SCENIC_PLACES, WEATHER_PLACES, cwaTownUrl, loadCwaHourly, numberOrNull, validCwaKey } from '../js/cwa-weather.mjs';
 
 const CWA_ORIGIN = 'https://www.cwa.gov.tw';
 
@@ -40,42 +40,54 @@ function parseCurrent(script, anchor, townId) {
   };
 }
 
-function parseHourly(script, anchor, townId) {
+function parseHourlySource(script, anchor) {
   const issuedAt = timestamp(script);
   const labels = dataObject(script, 'Time_3hr').C;
-  const town = dataObject(script, 'TempArray_3hr')[townId];
-  if (!labels?.length || !town?.C?.T || town.C.T.length !== labels.length) throw new Error('逐時預報資料不完整');
+  if (!labels?.length) throw new Error('缺少逐時預報時間');
   const time = labels.map(label => {
     const match = label.match(/^(\d{1,2})\s+(\d{1,2})\/(\d{1,2})\b/);
     if (!match) throw new Error('無法辨識逐時預報時間');
     return `${completeDate(issuedAt || anchor, match[2], match[3])}T${pad(match[1])}:00`;
   });
+  return { issuedAt, time, places: dataObject(script, 'TempArray_3hr') };
+}
+
+function hourlyPlace({ issuedAt, time, places }, placeId) {
+  const place = places[placeId];
+  if (!Array.isArray(place?.C?.T) || place.C.T.length !== time.length) throw new Error('逐時預報資料不完整');
   return {
     issuedAt, time,
-    temperature_2m: town.C.T.map(numberOrNull),
-    apparent_temperature: time.map((_, i) => numberOrNull(town.C.AT?.[i])),
-    weather_description: time.map((_, i) => town.Wx?.C?.[i]?.[1] ?? null),
+    temperature_2m: place.C.T.map(numberOrNull),
+    apparent_temperature: time.map((_, i) => numberOrNull(place.C.AT?.[i])),
+    weather_description: time.map((_, i) => place.Wx?.C?.[i]?.[1] ?? null),
   };
 }
 
-function parseDaily(script, anchor, townId) {
+function parseDailySource(script, anchor) {
   const issuedAt = timestamp(script);
   const labels = dataObject(script, 'Time_Week').C;
-  const town = dataObject(script, 'TempArray_Week')[townId];
-  const temperatures = town?.C?.T;
-  if (!labels?.length || !temperatures?.H || !temperatures?.L) throw new Error('一週預報資料不完整');
-  const days = new Map();
-  labels.forEach((label, index) => {
+  if (!labels?.length) throw new Error('缺少一週預報日期');
+  const periods = labels.map(label => {
     const match = label.match(/^(\d{1,2})\/(\d{1,2})\b/);
     if (!match) throw new Error('無法辨識一週預報日期');
-    const date = completeDate(issuedAt || anchor, match[1], match[2]);
+    return { date: completeDate(issuedAt || anchor, match[1], match[2]), daytime: label.endsWith('白天') };
+  });
+  return { issuedAt, periods, places: dataObject(script, 'TempArray_Week') };
+}
+
+function dailyPlace({ issuedAt, periods, places }, placeId) {
+  const place = places[placeId];
+  const temperatures = place?.C?.T;
+  if (!temperatures?.H || !temperatures?.L) throw new Error('一週預報資料不完整');
+  const days = new Map();
+  periods.forEach(({ date, daytime }, index) => {
     const day = days.get(date) ?? { high: null, low: null, description: null };
     const high = numberOrNull(temperatures.H[index]);
     const low = numberOrNull(temperatures.L[index]);
     if (high != null) day.high = day.high == null ? high : Math.max(day.high, high);
     if (low != null) day.low = day.low == null ? low : Math.min(day.low, low);
-    const description = town.Wx?.C?.[index]?.[1];
-    if (description && (label.endsWith('白天') || !day.description)) day.description = description;
+    const description = place.Wx?.C?.[index]?.[1];
+    if (description && (daytime || !day.description)) day.description = description;
     days.set(date, day);
   });
   return {
@@ -111,8 +123,10 @@ export async function loadCwaWeather(get, now, apiKey, place = WEATHER_PLACES.ta
   const weekTable = `${CWA_ORIGIN}/V8/C/W/Town/MOD/Week/${townId}_Week_PC.html`;
   const sources = {
     current: [`${CWA_ORIGIN}/Data/js/GT/TableData_GT_T_${countyId}.js`, parseCurrent],
-    hourly: [`${CWA_ORIGIN}/Data/js/3hr/ChartData_3hr_T_${countyId}.js`, parseHourly],
-    daily: [`${CWA_ORIGIN}/Data/js/week/ChartData_Week_T_${countyId}.js`, parseDaily],
+    hourly: [`${CWA_ORIGIN}/Data/js/3hr/ChartData_3hr_T_${countyId}.js`,
+      (script, anchor, id) => hourlyPlace(parseHourlySource(script, anchor), id)],
+    daily: [`${CWA_ORIGIN}/Data/js/week/ChartData_Week_T_${countyId}.js`,
+      (script, anchor, id) => dailyPlace(parseDailySource(script, anchor), id)],
     outlook: [weekTable, parseOutlook],
   };
   const forecast = {};
@@ -133,4 +147,31 @@ export async function loadCwaWeather(get, now, apiKey, place = WEATHER_PLACES.ta
     }
   }));
   return { source: '中央氣象署', cwaTownUrl: cwaTownUrl(place), forecast, errors };
+}
+
+export async function loadCwaScenicForecasts(get, now) {
+  const anchor = now.toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+  const sources = [
+    ['hourly', '3hr/ChartData_3hr_R_NatScenic.js', parseHourlySource, hourlyPlace],
+    ['daily', 'week/ChartData_Week_R_NatScenic.js', parseDailySource, dailyPlace],
+  ];
+  const forecasts = Object.fromEntries(Object.keys(SCENIC_PLACES).map(pid => [pid, {}]));
+  const errors = [];
+  await Promise.all(sources.map(async ([part, path, parseSource, parsePlace]) => {
+    let source;
+    try {
+      source = parseSource(await get(`${CWA_ORIGIN}/Data/js/${path}`, 'text', true), anchor);
+    } catch (error) {
+      errors.push(`${part}：${error.message}`);
+      return;
+    }
+    for (const [pid, name] of Object.entries(SCENIC_PLACES)) {
+      try {
+        forecasts[pid][part] = parsePlace(source, pid);
+      } catch (error) {
+        errors.push(`${name}：${error.message}`);
+      }
+    }
+  }));
+  return { forecasts, errors };
 }

@@ -126,29 +126,44 @@
 
   <section id="weather" class="card compact-panel weather-card" aria-labelledby="weatherTitle">
     <div class="card-head">
-      <h2 id="weatherTitle">氣象環境・泰山區</h2>
+      <h2 id="weatherTitle">氣象環境</h2>
       <div class="panel-meta">
         <div class="news-tabs weather-places" id="weatherPlaces" role="group" aria-label="氣象地區"></div>
         <span class="muted" id="weatherMeta"></span>
       </div>
     </div>
     <div class="weather-columns">
-      <div>
+      <section class="weather-section" aria-labelledby="weatherNowTitle">
+        <h3 id="weatherNowTitle">現況</h3>
         <div id="weatherNow" class="weather-now"></div>
         <div id="weatherRain"></div>
         <div id="weatherOutlook"></div>
-      </div>
-      <div>
-        <h3 class="sr-only">逐時溫度趨勢</h3><div id="hourlyChart"></div>
-      </div>
-      <div class="weather-week">
-        <h3>一週預報</h3><div class="week" id="weekCards"></div>
-        <div class="weather-footer">
-          <div id="aqiLine"></div>
-          <p id="quakeLine" class="weather-quakes"></p>
-        </div>
-      </div>
+      </section>
+      <section class="weather-section" aria-labelledby="weatherHoursTitle">
+        <h3 id="weatherHoursTitle">未來 12 小時</h3>
+        <div id="hourlyChart"></div>
+      </section>
+      <section class="weather-section weather-week" aria-labelledby="weatherWeekTitle">
+        <h3 id="weatherWeekTitle">一週預報</h3>
+        <div class="week" id="weekCards"></div>
+      </section>
     </div>
+    <div class="weather-footer">
+      <div id="aqiLine"></div>
+      <p id="quakeLine" class="weather-quakes"></p>
+    </div>
+    <details class="weather-scenic" id="weatherScenic">
+      <summary><strong>國家風景區</strong> <span class="muted">三芝・白沙灣・金山</span></summary>
+      <div class="weather-scenic-controls">
+        <div class="news-tabs" id="scenicPeriods" role="group" aria-label="國家風景區預報期間">
+          <button type="button" value="hourly" aria-pressed="true" aria-controls="scenicPlaces">72 小時預報</button>
+          <button type="button" value="daily" aria-pressed="false" aria-controls="scenicPlaces">一週預報</button>
+        </div>
+        <label id="scenicDateField" hidden>日期 <select id="scenicDate" aria-controls="scenicPlaces"></select></label>
+        <span class="muted weather-scenic-source">北海岸及觀音山・中央氣象署</span>
+      </div>
+      <ul class="weather-scenic-list" id="scenicPlaces"></ul>
+    </details>
   </section>
 
   <section class="card" id="traffic" aria-labelledby="trafficTitle">

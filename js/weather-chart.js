@@ -82,7 +82,7 @@ export function renderTemperatureChart(slots) {
 
   return `<div class="weather-chart-heading">
       <div class="weather-legend"><span class="solid-line">溫度</span><span class="dashed-line">體感</span></div>
-      <div class="weather-chart-range"><span>未來 12 小時</span>${extremes}</div>
+      <div class="weather-chart-range">${extremes}</div>
     </div>
     <svg class="weather-chart" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="未來 12 小時溫度與體感溫度趨勢">
       <defs>
