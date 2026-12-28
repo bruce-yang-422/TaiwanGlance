@@ -23,7 +23,8 @@ const els = Object.fromEntries(['guideTitle','guideDate','guideMeta','guideNight
 const optionalSources = $('sources').querySelectorAll('[data-source]');
 const updateScenic = setupScenicForecasts({
   disclosure: $('weatherScenic'),
-  places: $('scenicPlaces'), periods: $('scenicPeriods'), dateField: $('scenicDateField'), dateSelect: $('scenicDate'),
+  places: $('scenicPlaces'), outlook: $('scenicForecast'), periods: $('scenicPeriods'),
+  dateField: $('scenicDateField'), dateSelect: $('scenicDate'),
 });
 const weatherPlaces = $('weatherPlaces');
 weatherPlaces.replaceChildren(...Object.entries(WEATHER_PLACES).map(([id, place]) => {

@@ -154,15 +154,21 @@
     </div>
     <details class="weather-scenic" id="weatherScenic">
       <summary><strong>國家風景區</strong> <span class="muted">三芝・白沙灣・金山</span></summary>
-      <div class="weather-scenic-controls">
-        <div class="news-tabs" id="scenicPeriods" role="group" aria-label="國家風景區預報期間">
-          <button type="button" value="hourly" aria-pressed="true" aria-controls="scenicPlaces">72 小時預報</button>
-          <button type="button" value="daily" aria-pressed="false" aria-controls="scenicPlaces">一週預報</button>
-        </div>
-        <label id="scenicDateField" hidden>日期 <select id="scenicDate" aria-controls="scenicPlaces"></select></label>
-        <span class="muted weather-scenic-source">北海岸及觀音山・中央氣象署</span>
+      <div class="weather-scenic-heading">
+        <h3>目前天氣</h3>
+        <span class="muted">北海岸及觀音山・中央氣象署</span>
       </div>
       <ul class="weather-scenic-list" id="scenicPlaces"></ul>
+      <div class="weather-scenic-outlook">
+        <div class="weather-scenic-controls">
+          <div class="news-tabs" id="scenicPeriods" role="group" aria-label="國家風景區預報期間">
+            <button type="button" value="hourly" aria-pressed="true" aria-controls="scenicForecast">72 小時預報</button>
+            <button type="button" value="daily" aria-pressed="false" aria-controls="scenicForecast">一週預報</button>
+          </div>
+          <label id="scenicDateField" hidden>日期 <select id="scenicDate" aria-controls="scenicForecast"></select></label>
+        </div>
+        <div id="scenicForecast"></div>
+      </div>
     </details>
   </section>
 

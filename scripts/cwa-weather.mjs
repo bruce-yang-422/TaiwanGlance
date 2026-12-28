@@ -24,15 +24,20 @@ function completeDate(anchor, month, day) {
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
-function parseCurrent(script, anchor, townId) {
+function parseCurrentSource(script, anchor) {
   const timeLabel = dataObject(script, 'GT_Time').C;
-  const data = dataObject(script, 'GT')[townId];
   const date = timeLabel?.match(/^(\d{1,2})\/(\d{1,2})\b/);
   const time = timeLabel?.match(/(\d{2}:\d{2})\s*$/)?.[1];
-  if (!date || !time || !data || numberOrNull(data.C_T) == null) throw new Error('缺少鄉鎮現況');
+  if (!date || !time) throw new Error('缺少現況觀測時間');
+  return { time: `${completeDate(anchor, date[1], date[2])}T${time}`, places: dataObject(script, 'GT') };
+}
+
+function currentPlace({ time, places }, placeId) {
+  const data = places[placeId];
+  const temperature = numberOrNull(data?.C_T);
+  if (temperature == null) throw new Error('缺少現況氣溫');
   return {
-    time: `${completeDate(anchor, date[1], date[2])}T${time}`,
-    temperature: numberOrNull(data.C_T),
+    time, temperature,
     apparentTemperature: numberOrNull(data.C_AT),
     humidity: numberOrNull(data.RH),
     sunrise: clock(data.Sunrise),
@@ -122,7 +127,8 @@ export async function loadCwaWeather(get, now, apiKey, place = WEATHER_PLACES.ta
   const countyId = townId.slice(0, 2);
   const weekTable = `${CWA_ORIGIN}/V8/C/W/Town/MOD/Week/${townId}_Week_PC.html`;
   const sources = {
-    current: [`${CWA_ORIGIN}/Data/js/GT/TableData_GT_T_${countyId}.js`, parseCurrent],
+    current: [`${CWA_ORIGIN}/Data/js/GT/TableData_GT_T_${countyId}.js`,
+      (script, anchor, id) => currentPlace(parseCurrentSource(script, anchor), id)],
     hourly: [`${CWA_ORIGIN}/Data/js/3hr/ChartData_3hr_T_${countyId}.js`,
       (script, anchor, id) => hourlyPlace(parseHourlySource(script, anchor), id)],
     daily: [`${CWA_ORIGIN}/Data/js/week/ChartData_Week_T_${countyId}.js`,
@@ -152,6 +158,7 @@ export async function loadCwaWeather(get, now, apiKey, place = WEATHER_PLACES.ta
 export async function loadCwaScenicForecasts(get, now) {
   const anchor = now.toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
   const sources = [
+    ['current', 'GT/TableData_GT_R_NatScenic.js', parseCurrentSource, currentPlace],
     ['hourly', '3hr/ChartData_3hr_R_NatScenic.js', parseHourlySource, hourlyPlace],
     ['daily', 'week/ChartData_Week_R_NatScenic.js', parseDailySource, dailyPlace],
   ];
